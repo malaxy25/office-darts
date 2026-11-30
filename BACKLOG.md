@@ -14,7 +14,8 @@
 - **Nächster Schritt:** Tablet fertig einrichten: «Dauerhaft speichern», Admin-PIN und PIN-Hinweis, Neon-Zugang
   per QR, Sicherung laden, Turnier testen. **Kiosk:** App vom Startbildschirm (Vollbild), Bildschirmfixierung bzw.
   App-Fixierung einschalten (Menüpfad am Gerät prüfen), USB-Debugging aus, Gerätesperre mit Code.
-  Ständer für Tablet und Pfeile (Stehtisch): Auftrag `3d-druck/auftraege/aktiv/tablet-halterung/`, wartet auf Masse.
+  Ständer für Tablet und Pfeile (Stehtisch, mit TOCCO-Logo): v1 gezeichnet in
+  `3d-druck/auftraege/aktiv/tablet-halterung/`, wartet auf Pfeilmasse, dann Testkörper und Druck.
 - **Offene Fragen an Andrea:** keine
 - **Voraussetzungen / Startcheck:** keiner. Push löst ein Release aus.
 
