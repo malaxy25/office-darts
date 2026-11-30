@@ -981,6 +981,7 @@
   function isAdmin() { return Date.now() < adminUntil; }
   function touchAdmin() { if (isAdmin()) adminUntil = Date.now() + ADMIN_MINUTES * 60000; }
   const adminPin = () => load(KEY_ADMIN, null);
+  const KEY_PIN_HINT = 'officeDarts.pinHint';   // Merkhilfe zur PIN, für alle sichtbar, nur auf diesem Gerät
 
   async function pinHash(pin, salt) {
     if (!(window.crypto && crypto.subtle)) throw new Error('Dieser Browser kann die PIN nicht prüfen (nur über https).');
@@ -1009,7 +1010,11 @@
     $('#pin-text').textContent = texts[mode];
     $('#pin-1').hidden = mode === 'forgot';
     $('#pin-2').hidden = mode !== 'set';
-    $('#pin-neon').hidden = mode !== 'forgot';
+    $('#pin-neon-wrap').hidden = mode !== 'forgot';
+    $('#pin-neon').type = 'password';
+    const hint = load(KEY_PIN_HINT, '');
+    $('#pin-hint').hidden = mode !== 'enter' || !hint;
+    $('#pin-hint').textContent = 'Hinweis: ' + hint;
     $('#pin-forgot').hidden = mode !== 'enter';
     ['#pin-1', '#pin-2', '#pin-neon'].forEach(s => { $(s).value = ''; });
     $('#pin-error').textContent = '';
@@ -1192,6 +1197,7 @@
     $('#set-out').value = setting('out');
     $('#set-name').value = setting('name');
     $('#set-banner').value = setting('banner');
+    $('#set-pin-hint').value = load(KEY_PIN_HINT, '');
     if (document.activeElement !== $('#cloud-url')) $('#cloud-url').value = cloud.url;
     renderCloud();
     renderPersist();
@@ -1211,6 +1217,17 @@
       applySettings();
       renderSettings();
     }));
+
+  $('#set-pin-hint').addEventListener('change', e => save(KEY_PIN_HINT, e.target.value.trim().slice(0, 80) || null));
+
+  // Auge: verdeckte Eingabe zeigen, um Tippfehler zu finden.
+  document.querySelectorAll('.pw .eye').forEach(b => b.addEventListener('click', () => {
+    const input = b.parentElement.querySelector('input');
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    b.classList.toggle('on', show);
+    b.setAttribute('aria-label', show ? 'Eingabe verbergen' : 'Eingabe zeigen');
+  }));
 
   function clearData(all) {
     db.games = [];
@@ -1400,6 +1417,44 @@
 
   window.addEventListener('online', () => { if (cloud.dirty) cloudPush(); });
 
+  // QR-Code: Seiten-Adresse mit dem Zugang nach «#». Der Teil nach «#» geht nie an einen Server.
+  $('#btn-cloud-qr').addEventListener('click', () => {
+    const box = $('#cloud-qr');
+    if (!box.hidden || !cloud.url) { box.hidden = true; return; }
+    const link = location.origin + location.pathname + '#neon=' + encodeURIComponent(cloud.url.trim());
+    const qr = qrcode(0, 'L');
+    qr.addData(link, 'Byte');
+    qr.make();
+    const n = qr.getModuleCount(), cell = 6, quiet = 4, size = (n + 2 * quiet) * cell;
+    const canvas = $('#cloud-qr-canvas');
+    canvas.width = canvas.height = size;
+    const g = canvas.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, size, size);
+    g.fillStyle = '#000';
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (qr.isDark(r, c)) g.fillRect((c + quiet) * cell, (r + quiet) * cell, cell, cell);
+      }
+    }
+    box.hidden = false;
+  });
+
+  // Mit dem QR-Code geöffnet: Zugang aus der Adresse holen und die Adresse sofort bereinigen.
+  // Übernommen wird erst nach der Admin-PIN – sonst könnte ein fremder Code die Daten umleiten.
+  function importFromHash() {
+    const m = /^#neon=(.+)$/.exec(location.hash);
+    if (!m) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    let url;
+    try { url = decodeURIComponent(m[1]).trim(); neonEndpoint(url); } catch (err) { return; }
+    requireAdmin(() => {
+      show('settings');
+      $('#cloud-url').value = url;
+      $('#btn-cloud-save').click();
+    });
+  }
+
   // ---- Bildschirm wach halten ----
   // Das Tablet hängt an der Scheibe; der Bildschirm soll nicht ausgehen.
   // Android/Chrome gibt die Sperre frei, sobald die Seite verdeckt ist – daher neu anfordern.
@@ -1439,4 +1494,7 @@
   show('play');
   keepAwake();
   if (cloud.dirty) cloudPush();
+  importFromHash();
+  // Service Worker: nötig, damit Browser die Seite als App installieren (Icon, Vollbild).
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

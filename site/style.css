@@ -315,3 +315,14 @@ body.playing .brand { display: none; }
 #recent li > span { display: grid; gap: 2px; }
 #recent li.annulled > span { opacity: .55; text-decoration: line-through; }
 #recent .suspicious { text-decoration: none; }
+
+/* Passwortfeld mit Auge */
+.pw { display: flex; gap: 6px; align-items: stretch; }
+.pw[hidden] { display: none; }
+.pw input { flex: 1; min-width: 0; }
+.pw .eye { flex: none; min-width: 52px; padding: 0 10px; font-size: 20px; opacity: .6; }
+.pw .eye.on { opacity: 1; }
+.pin-form .pw input { font-size: 16px; letter-spacing: 0; text-align: left; }
+
+/* QR-Code für den Neon-Zugang */
+canvas.qr { display: block; width: min(360px, 100%); height: auto; image-rendering: pixelated; margin: 8px 0; }

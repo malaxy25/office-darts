@@ -53,6 +53,8 @@ Das Tablet hängt offen im Büro – geschützt ist, was Spass-Sabotage verhinde
   behält 200 Stände plus einen pro Tag während eines Jahres – Spam kann die Geschichte nicht löschen.
 - **Erfundene Resultate:** «Letzte Spiele» in der Rangliste markiert Unmögliches (zu wenige Pfeile, zu schnell
   erfasst); Annullieren mit PIN.
+- **Neon-Zugang per QR-Code** (nur in den Einstellungen, also hinter der PIN): der Zugang steht nach «#» in der
+  Adresse und geht nie an einen Server; das Tablet übernimmt ihn erst nach der Admin-PIN und bereinigt die Adresse sofort.
 - **Kiosk-Modus** auf dem Tablet (Bildschirmfixierung), damit niemand an Adresszeile und Browser kommt.
 
 ## Mitmachen
