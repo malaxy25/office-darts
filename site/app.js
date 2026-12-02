@@ -1381,7 +1381,7 @@
         } catch (err) {
           const msg = String(err.message);
           if (/darts_sync.*(does not exist|existiert nicht)/i.test(msg)) {
-            // Datenbank noch ohne darts_sync (SQL in index.html nachführen): wie bisher anhängen
+            // Datenbank noch ohne darts_sync (SQL aus neon.sql nachführen): wie bisher anhängen
             await neonQuery('select darts_save($1::jsonb)', [JSON.stringify(db)]);
             cloud.base = null;
           } else if (/Konflikt|schnell/i.test(msg) && attempt < 4) {
@@ -1486,6 +1486,15 @@
   window.addEventListener('online', () => cloudSync());
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cloudSync(); });
   setInterval(() => { if (document.visibilityState === 'visible') cloudSync(); }, 60000);
+
+  // Einrichtungs-SQL steht nur in neon.sql (auch fürs README) und wird beim Aufklappen geladen.
+  $('#neon-setup').addEventListener('toggle', () => {
+    const pre = $('#neon-sql');
+    if (!$('#neon-setup').open || pre.dataset.loaded) return;
+    fetch('neon.sql').then(r => r.ok ? r.text() : Promise.reject(r.status))
+      .then(sql => { pre.textContent = sql; pre.dataset.loaded = '1'; })
+      .catch(() => {});
+  });
 
   // QR-Code: Seiten-Adresse mit dem Zugang nach «#». Der Teil nach «#» geht nie an einen Server.
   $('#btn-cloud-qr').addEventListener('click', () => {

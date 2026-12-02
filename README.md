@@ -4,8 +4,8 @@ Eine kleine Website für die Dartscheibe im Büro: Spielregeln, Hausregeln, Resu
 und Vorschläge, mit wem man als Nächstes spielen könnte. Ziel ist nicht nur Spass, sondern dass
 Leute zusammen spielen, die sich im Arbeitsalltag sonst kaum begegnen.
 
-> **Status:** Tablet-App im Ordner [`site/`](site/) – Treffer auf der Scheibe antippen, Resultat und
-> Ranglisten ergeben sich daraus. Tests: `node test/scoring.test.js`. Weiteres in [PLAN.md](PLAN.md).
+> **Status:** Tablet-App im Ordner [`site/`](site/). Tests: `node test/scoring.test.js`.
+> Weiteres in [PLAN.md](PLAN.md), offene Punkte in [BACKLOG.md](BACKLOG.md).
 
 ## Grundsätze
 
@@ -21,16 +21,40 @@ Leute zusammen spielen, die sich im Arbeitsalltag sonst kaum begegnen.
 5. **Begegnungen zählen.** Ein Spiel mit jemandem, mit dem man selten oder noch nie gespielt hat,
    gibt einen Bonus.
 
-## Was die Website kann (geplant)
+## Was die App kann
 
-- **Info:** Regeln der gängigen Spiele (501, Cricket, Around the Clock), Hausregeln und der Hinweis
-  zur Arbeitszeit.
-- **Resultate erfassen:** Wer gegen wen, welches Spiel, wer hat gewonnen – in wenigen Sekunden am Handy.
-- **Zwei Ranglisten:**
+Eine statische Seite ([`site/`](site/)), als App auf dem Tablet neben der Scheibe installiert:
+
+- **Treffer erfassen:** Scheibe antippen, wo die drei Pfeile stecken – 501/301 (Double- oder Single-Out,
+  Finish-Vorschlag), Cricket und Around the Clock. Das Resultat ergibt sich daraus, kein Login nötig.
+- **Zwei Ranglisten** (Gesamt, Jahr, Quartal, Monat) mit Ehrentafel:
   - **Können** – eine Elo-Wertung: Wer gegen Stärkere gewinnt, steigt mehr.
-  - **Vernetzung** – Punkte für neue und seltene Gegnerinnen und Gegner.
-- **Vorschläge:** «Spiel doch mal gegen …» – bevorzugt Personen, mit denen man selten oder nie spielt,
-  ähnlich stark ist und die in letzter Zeit aktiv waren.
+  - **Vernetzung** – Punkte für neue und seltene Gegnerinnen und Gegner; «Mit wem noch nie?».
+- **Turnier (K.-o.)** mit Auslosung pro Runde, Freilos, kleinem Final und Podest.
+- **Info:** Spielregeln, Hausregeln und der Hinweis zur Arbeitszeit.
+- **Daten:** im Browser des Tablets, dazu Sicherungsdatei und optional eine Neon-Datenbank, über die sich
+  mehrere Geräte abgleichen (siehe unten).
+
+Verworfen (23.11.2026): eigene Konten und Resultate am Handy – siehe [PLAN.md](PLAN.md).
+
+## Datenbank einrichten (Neon, optional)
+
+Ohne Datenbank bleibt alles im Browser des Tablets. Mit Neon (Postgres, gratis) gibt es eine Geschichte
+der Stände und den Abgleich zwischen Geräten (Tablet, PC).
+
+1. Bei [neon.tech](https://neon.tech) ein Projekt anlegen (Datenbank `neondb`).
+2. Im **SQL Editor** den Inhalt von [`site/neon.sql`](site/neon.sql) ausführen – vorher
+   `LANGES-ZUFALLS-PASSWORT` durch ein eigenes langes Passwort ersetzen. Bei einer bestehenden Datenbank
+   genügt alles ab der ersten `create or replace function` (Tabelle und Benutzer gibt es schon); so
+   kommen neue Funktionen wie `darts_sync` dazu.
+3. In Neon die Verbindungsadresse kopieren und Benutzer und Passwort durch `darts_tablet` und das
+   Passwort aus Schritt 2 ersetzen: `postgresql://darts_tablet:…@ep-….neon.tech/neondb`.
+4. In der App am PC: Einstellungen (Admin-PIN) → «Datenbank (Neon)» → Adresse eintragen,
+   «Speichern und testen».
+5. Tablet: am PC «QR-Code fürs Tablet» zeigen, mit dem Tablet scannen, Admin-PIN eingeben.
+
+Person auch aus alten Ständen löschen: im SQL Editor `select darts_forget('<id>');` – die App zeigt
+den Befehl beim Löschen an. Dasselbe SQL steht auch in der App unter «Datenbank einrichten».
 
 ## Versionen
 
@@ -49,7 +73,7 @@ Das Tablet hängt offen im Büro – geschützt ist, was Spass-Sabotage verhinde
 - **Geladene Daten werden geprüft** (Sicherungsdatei, Neon): fremde IDs, zu lange Texte oder unbekannte Personen
   werden abgelehnt; alles, was angezeigt wird, ist escaped; eine Content-Security-Policy lässt nur eigene Skripte
   und Verbindungen zu Neon und GitHub zu.
-- **Neon:** Der Tablet-Benutzer darf nur `darts_save` aufrufen und lesen. Die Datenbank prüft Form und Grösse und
+- **Neon:** Der Tablet-Benutzer darf nur `darts_save` und `darts_sync` aufrufen und lesen. Die Datenbank prüft Form und Grösse und
   behält 200 Stände plus einen pro Tag während eines Jahres – Spam kann die Geschichte nicht löschen.
 - **Erfundene Resultate:** «Letzte Spiele» in der Rangliste markiert Unmögliches (zu wenige Pfeile, zu schnell
   erfasst); Annullieren mit PIN.
