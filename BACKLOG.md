@@ -23,6 +23,10 @@
 
 Die Phasen und Ideen stehen in `PLAN.md`; hier nur, was konkret ansteht.
 
+- **Abgleich zwischen Geräten (02.12.2026, lokal committet, noch nicht gepusht):** Datensätze mit Zeitstempel «u»,
+  Grabsteine «removed», `Darts.merge`; App holt den neusten Stand, führt zusammen, hängt an (`darts_sync` mit
+  Konfliktprüfung). Vor dem Push: `darts_sync` in Neon anlegen (SQL in index.html), sonst fällt die App auf
+  `darts_save` ohne Konfliktprüfung zurück. Danach an zwei Geräten testen. Grenze: Turnier nur auf einem Gerät spielen.
 - Ranglisten aus Neon auch am Handy anzeigen (`PLAN.md`, «Später möglich»)
 - Turnier am echten Tablet testen (Plan bei vielen Personen, Hochformat)
 - Ideen Turnier: «Best of 3» für den Final

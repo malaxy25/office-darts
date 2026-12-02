@@ -254,3 +254,89 @@ assert.match(D.suspicious({ ...pg, secs: 20 })[0], /Sekunden/);
 assert.deepStrictEqual(D.suspicious({ mode: 'Cricket', players: ['a', 'b'], winner: 'a', darts: [30, 30] }), []);   // ohne Dauer: alte Spiele
 
 console.log('Prüf-Tests bestanden.');
+
+// ---- Abgleich zwischen Geräten ----
+
+{
+  const P = (id, name) => ({ id, name });
+  const G = (id, date, players, winner) => ({ id, date, mode: '301', players, winner });
+  const clone = v => JSON.parse(JSON.stringify(v));
+
+  // Gerät A und B starten mit demselben Stand (alte Daten ohne Zeitstempel)
+  const base = { players: [P('p1', 'Ana'), P('p2', 'Ben')], games: [G('g1', '2026-12-01T10:00:00Z', ['p1', 'p2'], 'p1')] };
+  const a = clone(base), b = clone(base);
+  let sa = D.snapshot(a), sb = D.snapshot(b);
+
+  // A erfasst eine Person und ein Spiel, B eine andere Person – nichts darf verloren gehen
+  a.players.push(P('p3', 'Cem'));
+  a.games.push(G('g2', '2026-12-02T10:00:00Z', ['p1', 'p3'], 'p3'));
+  sa = D.stamp(a, sa, 1000);
+  b.players.push(P('p4', 'Dia'));
+  sb = D.stamp(b, sb, 1001);
+  assert.ok(a.players[2].u >= 1000 && a.games[1].u >= 1000 && a.players[0].u === undefined);
+  const ab = D.merge(a, b), ba = D.merge(b, a);
+  assert.deepStrictEqual(ab.players.map(p => p.id).sort(), ['p1', 'p2', 'p3', 'p4']);
+  assert.deepStrictEqual(ab.games.map(g => g.id), ['g1', 'g2']);
+  assert.ok(D.sameData(ab, ba));                                   // Reihenfolge egal
+  assert.ok(D.sameData(D.merge(ab, a), ab));                       // zweimal zusammenführen ändert nichts
+  assert.ok(D.cleanData(clone(ab)));                               // gültig
+
+  // Umbenennen: die spätere Änderung gewinnt
+  const a2 = clone(ab), b2 = clone(ab);
+  let s2a = D.snapshot(a2), s2b = D.snapshot(b2);
+  a2.players.find(p => p.id === 'p2').name = 'Benno';
+  s2a = D.stamp(a2, s2a, 2000);
+  b2.players.find(p => p.id === 'p2').name = 'Benjamin';
+  s2b = D.stamp(b2, s2b, 3000);
+  assert.strictEqual(D.merge(a2, b2).players.find(p => p.id === 'p2').name, 'Benjamin');
+  assert.strictEqual(D.merge(b2, a2).players.find(p => p.id === 'p2').name, 'Benjamin');
+
+  // Spiel entfernt («Zurück ins Spiel») – das Entfernen kommt auf dem anderen Gerät an
+  const a3 = clone(ab), b3 = clone(ab);
+  let s3 = D.snapshot(a3);
+  a3.games = a3.games.filter(g => g.id !== 'g2');
+  s3 = D.stamp(a3, s3, 4000);
+  assert.deepStrictEqual(a3.removed, [{ kind: 'games', id: 'g2', u: 4000 }]);
+  const m3 = D.merge(b3, a3);
+  assert.deepStrictEqual(m3.games.map(g => g.id), ['g1']);
+  assert.strictEqual(m3.removed.length, 1);
+  // … und dasselbe Spiel neu abgeschlossen (gleiche ID, später) kommt zurück
+  a3.games.push(G('g2', '2026-12-02T10:05:00Z', ['p1', 'p3'], 'p1'));
+  s3 = D.stamp(a3, s3, 5000);
+  assert.strictEqual(a3.removed, undefined);
+  assert.strictEqual(D.merge(m3, a3).games.find(g => g.id === 'g2').winner, 'p1');
+
+  // Alles gelöscht auf A, B spielt danach noch mit Cem: Spiel bleibt, Cem kommt zurück
+  const a4 = clone(ab), b4 = clone(ab);
+  let s4a = D.snapshot(a4), s4b = D.snapshot(b4);
+  a4.players = []; a4.games = [];
+  s4a = D.stamp(a4, s4a, 6000);
+  b4.games.push(G('g9', '2026-12-03T10:00:00Z', ['p3', 'p4'], 'p4'));
+  s4b = D.stamp(b4, s4b, 7000);
+  const m4 = D.merge(a4, b4);
+  assert.deepStrictEqual(m4.games.map(g => g.id), ['g9']);
+  assert.deepStrictEqual(m4.players.map(p => p.id).sort(), ['p3', 'p4']);
+  assert.ok(D.cleanData(clone(m4)));
+  assert.ok(D.sameData(m4, D.merge(b4, a4)));
+
+  // Einstellungen: die neuere gewinnt
+  const a5 = clone(ab), b5 = clone(ab);
+  let s5a = D.snapshot(a5), s5b = D.snapshot(b5);
+  a5.settings = { name: 'Büro A' }; s5a = D.stamp(a5, s5a, 8000);
+  b5.settings = { name: 'Büro B' }; s5b = D.stamp(b5, s5b, 9000);
+  assert.strictEqual(D.merge(a5, b5).settings.name, 'Büro B');
+  assert.strictEqual(D.merge(b5, a5).settings.name, 'Büro B');
+
+  // Zeitstempel steigen auch bei falsch gehender Uhr
+  const c = clone(ab);
+  let sc = D.snapshot(c);
+  c.players[0].name = 'Anna';
+  sc = D.stamp(c, sc, 1);
+  assert.ok(c.players[0].u > 1001);
+
+  // Prüfung der neuen Felder
+  assert.throws(() => D.cleanData({ players: [], games: [], removed: [{ kind: 'x', id: 'a', u: 1 }] }), /ungültig/);
+  assert.throws(() => D.cleanData({ players: [{ id: 'a', name: 'A', u: '1' }], games: [] }), /ungültig/);
+
+  console.log('Abgleich-Tests bestanden.');
+}

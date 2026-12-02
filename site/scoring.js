@@ -439,7 +439,131 @@
         });
       });
     }
+    if (data.removed !== undefined) {
+      if (!Array.isArray(data.removed)) fail('Gelöschte');
+      data.removed.forEach(t => {
+        if (!t || KINDS.indexOf(t.kind) < 0 || !ID.test(t.id) || typeof t.u !== 'number') fail('Gelöschte');
+      });
+    }
+    if (data.settingsU !== undefined && typeof data.settingsU !== 'number') fail('Einstellungen');
+    KINDS.forEach(k => (data[k] || []).forEach(r => { if (r.u !== undefined && typeof r.u !== 'number') fail('Zeitstempel'); }));
     return data;
+  }
+
+  // ---- Abgleich zwischen Geräten ----
+  // Jeder Datensatz (Person, Spiel, Turnier) trägt den Zeitpunkt seiner letzten Änderung in «u» (ms, auf dem Gerät
+  // streng steigend). Entfernte Datensätze hinterlassen einen Grabstein in «removed» ({kind, id, u}), damit das
+  // Löschen auch auf den anderen Geräten ankommt. Die Einstellungen zählen als ein Datensatz («settingsU»).
+  // Zusammenführen: alle Datensätze beider Stände, bei gleicher ID gewinnt der neuere; ein Grabstein gewinnt, wenn er
+  // mindestens so neu ist wie der Datensatz.
+
+  const KINDS = ['players', 'games', 'tournaments'];
+  const plain = r => JSON.stringify(Object.assign({}, r, { u: undefined }));
+
+  // Fingerabdruck jedes Datensatzes ohne «u» – stamp() erkennt damit, was sich seit dem letzten Speichern geändert hat.
+  function snapshot(d) {
+    const s = { settings: JSON.stringify(d.settings || null) };
+    KINDS.forEach(k => (d[k] || []).forEach(r => { s[k + ':' + r.id] = plain(r); }));
+    return s;
+  }
+
+  function maxStamp(d) {
+    let m = d.settingsU || 0;
+    KINDS.forEach(k => (d[k] || []).forEach(r => { if (r.u > m) m = r.u; }));
+    (d.removed || []).forEach(t => { if (t.u > m) m = t.u; });
+    return m;
+  }
+
+  // Geänderte und neue Datensätze bekommen einen frischen Zeitstempel, verschwundene einen Grabstein.
+  // Gibt den neuen Fingerabdruck zurück.
+  function stamp(d, prev, now) {
+    let t = Math.max(now, maxStamp(d) + 1);
+    const next = () => t++;
+    const cur = snapshot(d);
+    const removed = d.removed || [];
+    KINDS.forEach(k => (d[k] || []).forEach(r => {
+      if (prev[k + ':' + r.id] !== cur[k + ':' + r.id]) {
+        r.u = next();
+        const i = removed.findIndex(x => x.kind === k && x.id === r.id);
+        if (i >= 0) removed.splice(i, 1);
+      }
+    }));
+    Object.keys(prev).forEach(key => {
+      if (key === 'settings' || key in cur) return;
+      const i = key.indexOf(':');
+      removed.push({ kind: key.slice(0, i), id: key.slice(i + 1), u: next() });
+    });
+    if (prev.settings !== cur.settings) d.settingsU = next();
+    if (removed.length) d.removed = removed;
+    else delete d.removed;
+    return snapshot(d);
+  }
+
+  // Neuerer von zwei Ständen desselben Datensatzes; bei gleichem Zeitstempel entscheidet der Inhalt (gleiches
+  // Ergebnis auf jedem Gerät, egal in welcher Reihenfolge).
+  function newer(x, y) {
+    const ux = x.u || 0, uy = y.u || 0;
+    if (ux !== uy) return ux > uy ? x : y;
+    return JSON.stringify(x) >= JSON.stringify(y) ? x : y;
+  }
+
+  const copy = v => JSON.parse(JSON.stringify(v));
+
+  function merge(a, b) {
+    const out = { players: [], games: [], tournaments: [] };
+    const graves = {};
+    (a.removed || []).concat(b.removed || []).forEach(t => {
+      const key = t.kind + ':' + t.id;
+      if (!graves[key] || t.u > graves[key].u) graves[key] = { kind: t.kind, id: t.id, u: t.u };
+    });
+    const pick = {};
+    KINDS.forEach(k => {
+      const order = [];
+      (a[k] || []).concat(b[k] || []).forEach(r => {
+        const key = k + ':' + r.id;
+        if (!pick[key]) order.push(key);
+        pick[key] = pick[key] ? newer(pick[key], r) : r;
+      });
+      order.forEach(key => {
+        const r = pick[key], g = graves[key];
+        if (g && g.u >= (r.u || 0)) return;
+        delete graves[key];
+        out[k].push(copy(r));
+      });
+    });
+    // Ein Spiel oder Turnier braucht seine Personen: eine gelöschte Person kommt zurück, falls noch jemand auf sie
+    // zeigt (Gerät A löscht alles, Gerät B hat inzwischen ein Spiel mit ihr gespielt).
+    const known = new Set(out.players.map(p => p.id));
+    const need = [];
+    out.games.forEach(g => need.push(...g.players));
+    out.tournaments.forEach(t => need.push(...(t.players || [])));
+    need.forEach(id => {
+      const key = 'players:' + id;
+      if (known.has(id) || !pick[key]) return;
+      known.add(id);
+      delete graves[key];
+      out.players.push(copy(pick[key]));
+    });
+    const byDate = (x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : x.id < y.id ? -1 : x.id > y.id ? 1 : 0);
+    out.games.sort(byDate);
+    out.tournaments.sort(byDate);   // das aktuelle Turnier ist das letzte
+    const sa = a.settingsU || 0, sb = b.settingsU || 0;
+    const s = sa > sb || (sa === sb && JSON.stringify(a.settings || null) >= JSON.stringify(b.settings || null)) ? a : b;
+    if (s.settings) out.settings = copy(s.settings);
+    if (s.settingsU) out.settingsU = s.settingsU;
+    const rest = Object.keys(graves).sort().map(key => graves[key]);
+    if (rest.length) out.removed = rest;
+    return out;
+  }
+
+  // Gleicher Inhalt? (Reihenfolge der Personen und Turniere egal)
+  function sameData(a, b) {
+    const norm = d => {
+      const m = merge(d, {});
+      KINDS.forEach(k => m[k].sort((x, y) => (x.id < y.id ? -1 : 1)));
+      return JSON.stringify(m);
+    };
+    return norm(a) === norm(b);
   }
 
   // ---- Plausibilität eines Spiels (nur Hinweis, entscheiden muss ein Mensch) ----
@@ -470,6 +594,7 @@
     periodOf, periodLabel, periodEnd,
     roundName, roundSizes, tourneyGames, tourneyStart, tourneyResult, tourneyUndo, tourneyPodium,
     tourneyAhead, findMatch, cleanData, minDarts, suspicious,
+    KINDS, snapshot, stamp, merge, sameData,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Darts = api;

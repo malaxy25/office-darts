@@ -32,7 +32,10 @@
 
   let db = load(KEY, { players: [], games: [] });
   let game = load(KEY_GAME, null);
-  const saveDb = () => { save(KEY, db); cloudChanged(); };
+  // Fingerabdruck des zuletzt gespeicherten Stands: saveDb() stempelt damit geänderte Datensätze und legt für
+  // entfernte einen Grabstein an – so kann der Abgleich mit der Datenbank die Stände mehrerer Geräte zusammenführen.
+  let shadow = Darts.snapshot(db);
+  const saveDb = () => { shadow = Darts.stamp(db, shadow, Date.now()); save(KEY, db); cloudChanged(); };
   const saveGame = () => save(KEY_GAME, game);
 
   // Einstellungen liegen in db und kommen so mit in die Sicherung.
@@ -519,7 +522,8 @@
     $('#win-back').onclick = () => {
       $('#win').hidden = true;
       db.games = db.games.filter(x => x.id !== g.id);
-      if (tour) Darts.tourneyUndo(tour, g.tournament.match);
+      const tt = tour && tourneys().find(x => x.id === tour.id);   // db kann inzwischen abgeglichen sein
+      if (tt) Darts.tourneyUndo(tt, g.tournament.match);
       saveDb();
       game = before;
       saveGame();
@@ -1301,9 +1305,11 @@
 
   // ---- Datenbank (Neon) ----
   // Neon nimmt SQL per HTTPS an; ein eigener Server ist nicht nötig. Jeder Stand wird als neue Zeile
-  // angehängt (darts_save), das Tablet darf nichts ändern oder löschen – siehe Einrichtung in index.html.
+  // angehängt, das Tablet darf nichts ändern oder löschen – siehe Einrichtung in index.html.
+  // Abgleich: neusten Stand holen, mit dem eigenen zusammenführen (Darts.merge), Ergebnis anhängen. darts_sync
+  // nimmt den Stand nur, wenn seit dem Holen niemand anders gespeichert hat – sonst nochmals von vorn.
 
-  let cloud = load(KEY_CLOUD, { url: '', last: null, dirty: false });
+  let cloud = load(KEY_CLOUD, { url: '', last: null, dirty: false, base: null });
   let cloudTimer = null;
   let cloudError = '';
 
@@ -1333,34 +1339,89 @@
     cloud.dirty = true;
     saveCloud();
     clearTimeout(cloudTimer);
-    cloudTimer = setTimeout(cloudPush, 3000);
+    cloudTimer = setTimeout(cloudSync, 3000);
   }
 
-  async function cloudPush() {
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  let syncing = null;
+
+  function cloudSync() {
+    if (!cloud.url) return Promise.resolve(true);
+    if (syncing) return syncing.then(() => cloudSync());   // läuft schon: danach nochmals (neue Änderung)
     clearTimeout(cloudTimer);
-    if (!cloud.url) return;
+    syncing = syncOnce().finally(() => { syncing = null; });
+    return syncing;
+  }
+
+  async function syncOnce() {
+    let changed = false;
     try {
-      await neonQuery('select darts_save($1::jsonb)', [JSON.stringify(db)]);
+      for (let attempt = 0; ; attempt++) {
+        const rows = await neonQuery('select id, data from darts_backup order by id desc limit 1');
+        const base = rows.length ? Number(rows[0].id) : null;
+        let remote = null;
+        if (rows.length && base !== cloud.base) {
+          remote = Darts.cleanData(JSON.parse(rows[0].data));
+          const merged = Darts.merge(db, remote);
+          if (!Darts.sameData(merged, db)) {
+            db = merged;
+            shadow = Darts.snapshot(db);
+            save(KEY, db);
+            changed = true;
+          }
+        }
+        // Nichts Neues hier, das die Datenbank noch nicht hat: fertig
+        if (!cloud.dirty && (base === cloud.base || (remote && Darts.sameData(db, remote)))) {
+          cloud.base = base;
+          break;
+        }
+        try {
+          const res = await neonQuery('select darts_sync($1::jsonb, $2::bigint) as id', [JSON.stringify(db), base]);
+          cloud.base = Number(res[0].id);
+        } catch (err) {
+          const msg = String(err.message);
+          if (/darts_sync.*(does not exist|existiert nicht)/i.test(msg)) {
+            // Datenbank noch ohne darts_sync (SQL in index.html nachführen): wie bisher anhängen
+            await neonQuery('select darts_save($1::jsonb)', [JSON.stringify(db)]);
+            cloud.base = null;
+          } else if (/Konflikt|schnell/i.test(msg) && attempt < 4) {
+            await wait(2500);
+            continue;   // jemand anders war schneller: neu holen und zusammenführen
+          } else {
+            throw err;
+          }
+        }
+        break;
+      }
       cloud.dirty = false;
       cloud.last = new Date().toISOString();
       cloudError = '';
-      saveCloud();
       save(KEY_BACKUP, cloud.last);
     } catch (err) {
       cloudError = err.message;
-      if (cloud.dirty) { clearTimeout(cloudTimer); cloudTimer = setTimeout(cloudPush, 30000); }   // nochmals versuchen
     }
-    if (!$('#view-settings').hidden) renderSettings();
+    saveCloud();
+    if (changed) refreshAfterSync();
+    else if (!$('#view-settings').hidden) renderSettings();
     return !cloudError;
+  }
+
+  // Neue Daten von einem anderen Gerät: Ansicht neu zeichnen – aber nicht mitten in einer Eingabe.
+  function refreshAfterSync() {
+    applySettings();
+    const active = document.activeElement;
+    if (active && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName)) return;
+    const tab = document.querySelector('.tabs button[data-view].active');
+    if (tab && (tab.dataset.view !== 'settings' || isAdmin())) show(tab.dataset.view);
   }
 
   function renderCloud() {
     const when = d => new Date(d).toLocaleString('de-CH', { dateStyle: 'medium', timeStyle: 'short' });
     let text;
     if (!cloud.url) text = 'Keine Datenbank eingetragen – alles bleibt nur auf diesem Gerät.';
-    else if (cloudError) text = 'Hochladen fehlgeschlagen: ' + cloudError + '. Wird bei der nächsten Änderung nochmals versucht.';
-    else if (cloud.dirty) text = 'Änderungen noch nicht hochgeladen.';
-    else text = cloud.last ? 'Zuletzt hochgeladen: ' + when(cloud.last) : 'Verbunden, noch nichts hochgeladen.';
+    else if (cloudError) text = 'Abgleich fehlgeschlagen: ' + cloudError + '. Wird in einer Minute nochmals versucht.';
+    else if (cloud.dirty) text = 'Änderungen noch nicht abgeglichen.';
+    else text = cloud.last ? 'Zuletzt abgeglichen: ' + when(cloud.last) : 'Verbunden, noch nicht abgeglichen.';
     $('#cloud-status').textContent = text;
     $('#cloud-status').classList.toggle('warn', !!cloudError);
     $('#btn-cloud-push').disabled = !cloud.url;
@@ -1371,6 +1432,8 @@
     const b = e.currentTarget;
     const url = $('#cloud-url').value.trim();
     cloud.url = url;
+    cloud.base = null;   // andere Datenbank: beim nächsten Abgleich alles zusammenführen und hochladen
+    cloud.dirty = !!url;
     cloudError = '';
     saveCloud();
     if (!url) { b.textContent = 'Entfernt ✓'; renderSettings(); return; }
@@ -1379,6 +1442,7 @@
       neonEndpoint(url);
       await neonQuery('select count(*) from darts_backup');
       b.textContent = 'Verbunden ✓';
+      cloudSync();
     } catch (err) {
       cloudError = err.message;
       b.textContent = 'Speichern und testen';
@@ -1388,8 +1452,8 @@
 
   $('#btn-cloud-push').addEventListener('click', async e => {
     const b = e.currentTarget;
-    b.textContent = 'Lade hoch …';
-    b.textContent = await cloudPush() ? 'Hochgeladen ✓' : 'Jetzt hochladen';
+    b.textContent = 'Gleiche ab …';
+    b.textContent = await cloudSync() ? 'Abgeglichen ✓' : 'Jetzt abgleichen';
   });
 
   $('#btn-cloud-pull').addEventListener('click', e => {
@@ -1399,10 +1463,13 @@
       b.classList.remove('danger');
       b.textContent = 'Lade …';
       try {
-        const rows = await neonQuery('select data, created_at from darts_backup order by id desc limit 1');
+        // Notfall: den Stand der Datenbank unverändert übernehmen (nicht abgeglichene Änderungen hier gehen verloren)
+        const rows = await neonQuery('select id, data from darts_backup order by id desc limit 1');
         if (!rows.length) throw new Error('Noch nichts in der Datenbank');
         db = Darts.cleanData(JSON.parse(rows[0].data));
+        shadow = Darts.snapshot(db);
         save(KEY, db);
+        cloud.base = Number(rows[0].id);
         cloud.dirty = false;
         saveCloud();
         applySettings();
@@ -1415,7 +1482,10 @@
     });
   });
 
-  window.addEventListener('online', () => { if (cloud.dirty) cloudPush(); });
+  // Abgleichen: beim Start, wenn die App wieder sichtbar oder online ist und jede Minute, solange sie offen ist.
+  window.addEventListener('online', () => cloudSync());
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cloudSync(); });
+  setInterval(() => { if (document.visibilityState === 'visible') cloudSync(); }, 60000);
 
   // QR-Code: Seiten-Adresse mit dem Zugang nach «#». Der Teil nach «#» geht nie an einen Server.
   $('#btn-cloud-qr').addEventListener('click', () => {
@@ -1493,7 +1563,7 @@
   applySettings();
   show('play');
   keepAwake();
-  if (cloud.dirty) cloudPush();
+  cloudSync();
   importFromHash();
   // Service Worker: nötig, damit Browser die Seite als App installieren (Icon, Vollbild).
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

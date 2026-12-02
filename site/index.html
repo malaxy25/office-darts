@@ -258,7 +258,10 @@
         <button id="btn-persist">Dauerhaft speichern</button>
       </div>
       <h3>Datenbank (Neon)</h3>
-      <p class="hint">Nach jeder Änderung wird der ganze Stand in die Datenbank geschrieben. Die Zugangsdaten bleiben nur auf diesem Gerät und kommen nicht in die Sicherungsdatei.</p>
+      <p class="hint">Alle Geräte mit derselben Datenbank gleichen sich ab: nach jeder Änderung, beim Öffnen und jede Minute holt
+        die App den neusten Stand, führt ihn mit dem eigenen zusammen und schreibt das Ergebnis zurück. Nichts geht verloren;
+        ändern zwei Geräte gleichzeitig dasselbe (z. B. einen Namen), gilt die spätere Änderung. Ein Turnier nur auf einem
+        Gerät spielen. Die Zugangsdaten bleiben nur auf diesem Gerät und kommen nicht in die Sicherungsdatei.</p>
       <div class="row">
         <label class="grow">Verbindung (postgresql://…)
           <span class="pw">
@@ -270,8 +273,8 @@
       <p id="cloud-status" class="hint"></p>
       <div class="row buttons">
         <button id="btn-cloud-save">Speichern und testen</button>
-        <button id="btn-cloud-push">Jetzt hochladen</button>
-        <button id="btn-cloud-pull">Von der Datenbank laden</button>
+        <button id="btn-cloud-push">Jetzt abgleichen</button>
+        <button id="btn-cloud-pull" title="Notfall: Stand der Datenbank übernehmen, nicht abgeglichene Änderungen hier gehen verloren">Von der Datenbank laden</button>
         <button id="btn-cloud-qr">QR-Code fürs Tablet</button>
       </div>
       <div id="cloud-qr" hidden>
@@ -308,6 +311,20 @@ begin
                      where created_at &gt; now() - interval '366 days' group by created_at::date);
 end $$;
 
+-- Abgleich: Stand nur anhaengen, wenn seit dem Holen (base = neueste id) niemand anders gespeichert hat
+create or replace function darts_sync(d jsonb, base bigint) returns bigint
+language plpgsql security definer set search_path = public as $$
+declare neu bigint;
+begin
+  perform pg_advisory_xact_lock(4711);
+  if (select max(id) from darts_backup) is distinct from base then
+    raise exception 'Konflikt: neuer Stand in der Datenbank';
+  end if;
+  perform darts_save(d);
+  select max(id) into neu from darts_backup;
+  return neu;
+end $$;
+
 -- Name einer geloeschten Person auch aus den alten Staenden entfernen (nur hier im SQL-Editor, nicht vom Tablet)
 create or replace function darts_forget(pid text) returns integer
 language plpgsql as $$
@@ -326,10 +343,12 @@ create role darts_tablet login password 'LANGES-ZUFALLS-PASSWORT';
 alter role darts_tablet set statement_timeout = '5s';
 alter role darts_tablet connection limit 5;
 revoke execute on function darts_save(jsonb) from public;
+revoke execute on function darts_sync(jsonb, bigint) from public;
 revoke execute on function darts_forget(text) from public;
 revoke create on schema public from public;
 revoke temporary on database neondb from public;
 grant execute on function darts_save(jsonb) to darts_tablet;
+grant execute on function darts_sync(jsonb, bigint) to darts_tablet;
 grant select on darts_backup to darts_tablet;</pre>
         <p>Dann die Verbindung von Neon kopieren und Benutzer und Passwort durch <code>darts_tablet</code> und das Passwort oben ersetzen.</p>
       </details>
