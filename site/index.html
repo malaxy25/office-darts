@@ -268,7 +268,11 @@
       <h3>Aufnahmen</h3>
       <p class="hint">Bis 4 Sekunden; Stille am Anfang und Ende wird übersprungen.</p>
       <ul id="snd-clips" class="list snd-clips"></ul>
-      <div class="row buttons"><button id="snd-rec" class="rec">● Aufnehmen</button></div>
+      <div class="rec-box">
+        <button id="snd-rec" class="rec">● Aufnehmen</button>
+        <canvas id="snd-meter" class="rec-meter" hidden></canvas>
+        <span id="snd-rec-time" class="rec-time" hidden></span>
+      </div>
       <p id="snd-error" class="hint warn" role="alert"></p>
       <p id="snd-sync" class="hint warn"></p>
       <h3>Ereignisse</h3>
@@ -299,9 +303,20 @@
       <div class="row buttons">
         <button id="btn-cloud-save">Speichern und testen</button>
         <button id="btn-cloud-push">Jetzt abgleichen</button>
-        <button id="btn-cloud-pull" title="Notfall: Stand der Datenbank übernehmen, nicht abgeglichene Änderungen hier gehen verloren">Von der Datenbank laden</button>
+        <button id="btn-cloud-pull" title="Älteren Stand der Datenbank wählen: nur die Töne oder alles übernehmen">Von der Datenbank laden</button>
         <button id="btn-cloud-qr">QR-Code fürs Tablet</button>
         <button id="btn-cloud-remove">Zugang entfernen</button>
+      </div>
+      <div id="cloud-versions" hidden>
+        <p class="hint">Stand wählen. «Nur Töne übernehmen» holt Mischung und Aufnahmen zurück, Spiele bleiben unverändert.
+          «Alles ersetzen» ist der Notfall: neuere Spiele gehen hier verloren (ein anderes Gerät, das sie noch hat, bringt
+          sie beim Abgleich wieder ein). Aufnahmen gibt es in der Datenbank noch mindestens einen Tag nach dem Löschen.</p>
+        <ul id="cloud-version-list" class="list versions"></ul>
+        <div class="row buttons">
+          <button id="btn-version-sounds" class="primary" disabled>Nur Töne übernehmen</button>
+          <button id="btn-version-all" disabled>Alles ersetzen</button>
+          <button id="btn-version-close">Schliessen</button>
+        </div>
       </div>
       <div id="cloud-qr" hidden>
         <p class="hint">Mit der Kamera des Tablets scannen und den Link öffnen – das Tablet fragt nach der Admin-PIN und

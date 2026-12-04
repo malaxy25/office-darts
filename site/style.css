@@ -340,6 +340,17 @@ button.rec { color: var(--danger); }
   cursor: grab; touch-action: none; user-select: none;
 }
 .tl-bar.drag { cursor: grabbing; outline: 2px solid #fff; }
+.tl-bar canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.tl-bar span { position: relative; background: rgba(0, 0, 0, .55); border-radius: 4px; padding: 0 4px; line-height: 18px; }
+.snd-clips canvas { width: 120px; height: 32px; flex: none; }
+.rec-box { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+.rec-box button { flex: none; min-width: 150px; min-height: 52px; font-size: 18px; }
+.rec-box button.recording { background: var(--danger); color: #fff; border-color: var(--danger); }
+.rec-meter { flex: 1; min-width: 0; height: 52px; border-radius: 8px; background: #11151c; }
+.rec-time { flex: none; font-variant-numeric: tabular-nums; color: var(--muted); }
+.versions li { cursor: pointer; justify-content: flex-start; }
+.versions li.on { background: #2a3240; }
+.versions input { flex: none; }
 .tl-head { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--warn); display: none; pointer-events: none; }
 .tl-ruler { height: 18px; background: none; }
 .tl-ruler span { position: absolute; font-size: 11px; color: var(--muted); transform: translateX(-50%); }

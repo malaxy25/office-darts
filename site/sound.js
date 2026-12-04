@@ -38,7 +38,7 @@
   // Browser spielen erst nach einer Berührung: bei jedem Tippen freischalten.
   document.addEventListener('pointerdown', () => { if (ctx || isOn()) audio(); }, true);
 
-  const NOTE = { G4: 392, C5: 523.25, E5: 659.25, G5: 783.99, C6: 1046.5, E6: 1318.5, B6: 1975.5 };
+  const NOTE = { G4: 392, C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880, C6: 1046.5, E6: 1318.5, B6: 1975.5 };
 
   function tone(a, out, t, f, d, o = {}) {
     const osc = a.createOscillator(), g = a.createGain();
@@ -53,7 +53,7 @@
     const vol = o.vol || 0.15;
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
-    g.gain.setValueAtTime(vol, t + Math.max(0.02, d * 0.6));
+    if (!o.decay) g.gain.setValueAtTime(vol, t + Math.max(0.02, d * 0.6));   // decay: gleich abklingen (Glocke)
     g.gain.exponentialRampToValueAtTime(0.0001, t + d);
     let last = g;
     if (o.lowpass) {
@@ -107,6 +107,52 @@
     boing: { name: 'Boing', dur: .45, play: (a, o, t) => tone(a, o, t, 110, .4, { type: 'triangle', to: 520, vol: .3, vib: 18 }) },
     wahwah: { name: 'Wah-wah', dur: 1.8, play: (a, o, t) =>
       seq(a, o, t, [[392, .3], [370, .3], [349, .3], [330, .9]], { type: 'sawtooth', vol: .12, lowpass: 900, vib: 6 }) },
+    applaus: { name: 'Applaus', dur: 2.2, play: (a, o, t) => {
+      for (let i = 0; i < 70; i++) {
+        const x = Math.random() * 2, fade = x > 1.4 ? (2.1 - x) / 0.7 : 1;
+        noise(a, o, t + x, .03 + Math.random() * .04, (.1 + Math.random() * .25) * fade, 1000 + Math.random() * 1800);
+      }
+    } },
+    jubel: { name: 'Jubel', dur: 2, play: (a, o, t) => {
+      for (let i = 0; i < 8; i++) tone(a, o, t + Math.random() * .2, 220 + Math.random() * 220, 1.8,
+        { type: 'sawtooth', vol: .035, lowpass: 1300, vib: 4 + Math.random() * 4 });
+      noise(a, o, t, 1.9, .18, 900);
+    } },
+    glocke: { name: 'Glocke', dur: 1.6, play: (a, o, t) => {
+      [[1, .25], [2, .12], [2.76, .08], [5.4, .04]].forEach(([k, v]) => tone(a, o, t, 880 * k, 1.6, { type: 'sine', vol: v, decay: true }));
+    } },
+    gong: { name: 'Gong', dur: 2.5, play: (a, o, t) => {
+      [[1, .3], [1.48, .15], [2.1, .1], [2.9, .07], [3.7, .05]].forEach(([k, v]) => tone(a, o, t, 110 * k, 2.5, { type: 'sine', vol: v, decay: true }));
+      noise(a, o, t, .3, .2, 400);
+    } },
+    xylophon: { name: 'Xylophon', dur: .9, play: (a, o, t) => {
+      ['C5', 'E5', 'G5', 'C6'].forEach((n, i) => {
+        tone(a, o, t + i * .12, NOTE[n], .5, { type: 'sine', vol: .3, decay: true });
+        tone(a, o, t + i * .12, NOTE[n] * 4, .15, { type: 'sine', vol: .06, decay: true });
+      });
+    } },
+    tada: { name: 'Ta-da', dur: 1.05, play: (a, o, t) => {
+      for (const n of ['G4', 'C5', 'E5']) tone(a, o, t, NOTE[n], .14, { type: 'triangle', vol: .12 });
+      for (const n of ['C5', 'F5', 'A5', 'C6']) tone(a, o, t + .2, NOTE[n], .85, { type: 'triangle', vol: .12 });
+    } },
+    laser: { name: 'Laser', dur: .35, play: (a, o, t) => tone(a, o, t, 1800, .3, { type: 'square', to: 180, vol: .1 }) },
+    pfiff: { name: 'Pfiff', dur: .75, play: (a, o, t) => {
+      tone(a, o, t, 1600, .25, { type: 'sine', to: 2600, vol: .2 });
+      tone(a, o, t + .3, 2500, .45, { type: 'sine', to: 1400, vol: .2 });
+    } },
+    sirene: { name: 'Sirene', dur: 2, play: (a, o, t) => {
+      for (let i = 0; i < 4; i++) tone(a, o, t + i * .5, i % 2 ? 950 : 600, .5, { type: 'sawtooth', to: i % 2 ? 600 : 950, vol: .07, lowpass: 2200 });
+    } },
+    kuckuck: { name: 'Kuckuck', dur: .75, play: (a, o, t) => {
+      tone(a, o, t, NOTE.E5, .25, { type: 'triangle', vol: .3 });
+      tone(a, o, t + .35, NOTE.C5, .4, { type: 'triangle', vol: .3 });
+    } },
+    hupe: { name: 'Hupe', dur: .85, play: (a, o, t) => {
+      for (const f of [466, 554, 698]) tone(a, o, t, f, .8, { type: 'sawtooth', vol: .06, lowpass: 2500 });
+    } },
+    herz: { name: 'Herzschlag', dur: 1.4, play: (a, o, t) => {
+      for (const x of [0, .25, .8, 1.05]) tone(a, o, t + x, 70, .2, { type: 'sine', to: 40, vol: .6, decay: true });
+    } },
   };
 
   // ---- Aufnahmen (IndexedDB: id, blob) ----
@@ -170,9 +216,22 @@
     const parts = [];
     rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
     const stopped = new Promise(res => { rec.onstop = res; });
+    // Pegel fürs Anzeigen (0..1) – über den Analyser, nicht über den Ausgang (sonst Rückkopplung)
+    const a = audio(), mic = a.createMediaStreamSource(stream), an = a.createAnalyser();
+    an.fftSize = 1024;
+    mic.connect(an);
+    const data = new Float32Array(an.fftSize);
+    const level = () => {
+      an.getFloatTimeDomainData(data);
+      let p = 0;
+      for (let i = 0; i < data.length; i++) { const v = Math.abs(data[i]); if (v > p) p = v; }
+      return Math.min(1, p);
+    };
+    const started = performance.now();
     rec.start();
     const timer = setTimeout(() => rec.state !== 'inactive' && rec.stop(), MAX_REC * 1000);
     const done = stopped.then(async () => {
+      mic.disconnect();
       stream.getTracks().forEach(t => t.stop());
       const blob = new Blob(parts, { type: (rec.mimeType || 'audio/webm').split(';')[0] });
       if (!blob.size) throw new Error('Nichts aufgenommen');
@@ -181,7 +240,50 @@
       const b = await buffer(id);
       return { id, blob, ...trim(b) };
     });
-    return { stop: () => { clearTimeout(timer); if (rec.state !== 'inactive') rec.stop(); }, done };
+    return { stop: () => { clearTimeout(timer); if (rec.state !== 'inactive') rec.stop(); }, done, level,
+      elapsed: () => (performance.now() - started) / 1000 };
+  }
+
+  // ---- Tonkurven ----
+  // Eingebaute Töne einmal offline rechnen; Aufnahmen dekodieren. wave(src, n, full) → { peaks, a, b }:
+  // n Spitzenwerte (0..1); bei full die ganze Aufnahme, a/b = Anteil des verwendeten Teils (Rest ist abgeschnittene Stille).
+
+  const rendered = new Map();
+  function renderMelody(id) {
+    if (!rendered.has(id)) {
+      const m = MELODIES[id], O = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!O) return Promise.resolve(null);
+      const off = new O(1, Math.ceil(22050 * (m.dur + 0.1)), 22050);
+      m.play(off, off.destination, 0);
+      rendered.set(id, off.startRendering());
+    }
+    return rendered.get(id);
+  }
+  function peaksOf(b, from, len, n) {
+    const ch = b.getChannelData(0), s0 = Math.floor(from * b.sampleRate), cnt = Math.max(1, Math.floor(len * b.sampleRate));
+    const out = new Float32Array(n);
+    let top = 0;
+    for (let i = 0; i < n; i++) {
+      let p = 0;
+      const a = s0 + Math.floor(i * cnt / n), e = Math.min(ch.length, s0 + Math.floor((i + 1) * cnt / n));
+      for (let k = a; k < e; k++) { const v = Math.abs(ch[k]); if (v > p) p = v; }
+      out[i] = p; if (p > top) top = p;
+    }
+    if (top > 0) for (let i = 0; i < n; i++) out[i] /= top;
+    return out;
+  }
+  async function wave(src, n, full) {
+    try {
+      if (MELODIES[src]) {
+        const b = await renderMelody(src);
+        return b && { peaks: peaksOf(b, 0, MELODIES[src].dur, n), a: 0, b: 1 };
+      }
+      const clip = mix().clips.find(c => c.id === src);
+      const b = clip && await buffer(src);
+      if (!b) return null;
+      if (!full) return { peaks: peaksOf(b, clip.off, clip.dur, n), a: 0, b: 1 };
+      return { peaks: peaksOf(b, 0, b.duration, n), a: clip.off / b.duration, b: (clip.off + clip.dur) / b.duration };
+    } catch (e) { return null; }
   }
 
   // ---- Mischung ----
@@ -249,5 +351,5 @@
   }
 
   window.Sound = { EVENTS, MELODIES, MAX_LEN, MAX_TRACKS, MAX_REC, isOn, setOn, mix, defaultMix, durOf, nameOf,
-    play, playTracks, preload, record, getBlob, putBlob, deleteBlob, setSource: fn => { source = fn; } };
+    play, playTracks, preload, record, wave, getBlob, putBlob, deleteBlob, setSource: fn => { source = fn; } };
 })();

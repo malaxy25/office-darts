@@ -1575,9 +1575,13 @@
     $('#snd-on').value = Sound.isOn() ? '1' : '0';
     $('#snd-sync').textContent = soundSyncNote;
     $('#snd-rec').textContent = recording ? '■ Stopp' : '● Aufnehmen';
+    $('#snd-rec').classList.toggle('recording', !!recording);
+    $('#snd-meter').hidden = !recording;
+    $('#snd-rec-time').hidden = !recording;
     $('#snd-rec').disabled = !recording && m.clips.length >= MAX_CLIPS;
     $('#snd-clips').innerHTML = m.clips.map(c =>
-      `<li><input data-clip-name="${esc(c.id)}" value="${esc(c.name)}" maxlength="40" aria-label="Name der Aufnahme">` +
+      `<li><canvas data-wave="${esc(c.id)}" data-full="1" aria-hidden="true"></canvas>` +
+      `<input data-clip-name="${esc(c.id)}" value="${esc(c.name)}" maxlength="40" aria-label="Name der Aufnahme">` +
       `<span class="hint">${c.dur.toFixed(1)} s</span>` +
       `<button data-clip-play="${esc(c.id)}" aria-label="Abspielen">▶</button>` +
       `<button class="del" data-clip-del="${esc(c.id)}">Löschen</button></li>`).join('') ||
@@ -1595,7 +1599,7 @@
         '<div class="tl">' + tracks.map((t, i) =>
           `<div class="tl-row"><select data-tr-src="${i}" aria-label="Ton">${options(t.src)}</select>` +
           `<div class="tl-lane"><div class="tl-bar" data-tr-bar="${i}" data-left="${pct(t.at)}" data-width="${pct(Sound.durOf(m, t.src))}">` +
-          `${t.at.toFixed(1)} s</div><i class="tl-head"></i></div>` +
+          `<canvas data-wave="${esc(t.src)}" aria-hidden="true"></canvas><span>${t.at.toFixed(1)} s</span></div><i class="tl-head"></i></div>` +
           `<input type="range" min="0" max="1" step="0.05" value="${t.vol}" data-tr-vol="${i}" aria-label="Lautstärke">` +
           `<button class="del" data-tr-del="${i}" aria-label="Spur entfernen">✕</button></div>`).join('') +
         `<div class="tl-row"><span></span><div class="tl-lane tl-ruler">${ruler}</div><span></span><span></span></div></div>` +
@@ -1607,6 +1611,29 @@
       el.style.left = el.dataset.left;
       if (el.dataset.width) el.style.width = el.dataset.width;
     });
+    drawWaves();
+  }
+
+  // Tonkurve (Spitzenwerte) in ein Canvas zeichnen; abgeschnittene Stille blass.
+  function drawWave(c, w) {
+    if (!w || !c.isConnected) return;
+    const dpr = window.devicePixelRatio || 1;
+    const W = Math.round(c.clientWidth * dpr), H = Math.round(c.clientHeight * dpr);
+    if (!W || !H) return;
+    c.width = W; c.height = H;
+    const g = c.getContext('2d'), n = w.peaks.length, bw = W / n;
+    for (let i = 0; i < n; i++) {
+      const x = i / n, h = Math.max(dpr, w.peaks[i] * H * 0.9);
+      g.fillStyle = x < w.a || x >= w.b ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.65)';
+      g.fillRect(i * bw, (H - h) / 2, Math.max(1, bw - dpr), h);
+    }
+  }
+  function drawWaves() {
+    $$('#view-settings canvas[data-wave]').forEach(async c => {
+      if (!c.clientWidth) return;   // zugeklappt: beim Aufklappen
+      const n = Math.max(8, Math.floor(c.clientWidth / 3));
+      drawWave(c, await Sound.wave(c.dataset.wave, n, c.dataset.full === '1'));
+    });
   }
 
   // Aufnehmen
@@ -1615,6 +1642,7 @@
     if (recording) { recording.stop(); return; }
     try {
       recording = await Sound.record();
+      meterLoop(recording);
       renderSound();
       const c = await recording.done;
       const m = Sound.mix();
@@ -1629,6 +1657,36 @@
     recording = null;
     renderSound();
   });
+
+  // Pegel beim Aufnehmen: Balken laufen von rechts nach links, dazu Zeit und Hinweis, wenn nichts ankommt.
+  function meterLoop(r) {
+    const c = $('#snd-meter'), levels = [];
+    const color = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#3fb950';
+    let warned = false;
+    const step = () => {
+      if (recording !== r) return;
+      levels.push(r.level());
+      const dpr = window.devicePixelRatio || 1;
+      const W = Math.round(c.clientWidth * dpr), H = Math.round(c.clientHeight * dpr);
+      if (W && H) {
+        c.width = W; c.height = H;
+        const g = c.getContext('2d'), bw = 4 * dpr, list = levels.slice(-Math.floor(W / bw));
+        g.fillStyle = color;
+        list.forEach((v, i) => {
+          const h = Math.max(dpr, v * H * 0.95);
+          g.fillRect(W - (list.length - i) * bw, (H - h) / 2, bw - dpr, h);
+        });
+      }
+      const t = r.elapsed();
+      $('#snd-rec-time').textContent = `${Math.min(t, Sound.MAX_REC).toFixed(1)} / ${Sound.MAX_REC.toFixed(1)} s`;
+      if (!warned && t > 1.5 && Math.max.apply(null, levels) < 0.02) {
+        warned = true;
+        $('#snd-error').textContent = 'Kein Ton? Mikrofon prüfen.';
+      }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
 
   // Bibliothek: umbenennen, anhören, löschen (auch aus allen Ereignissen)
   $('#snd-clips').addEventListener('change', e => {
@@ -1657,7 +1715,7 @@
   const evOf = el => el.closest('[data-ev]').dataset.ev;
   $('#snd-events').addEventListener('toggle', e => {
     const ev = e.target.dataset && e.target.dataset.ev;
-    if (ev) { if (e.target.open) openEvents.add(ev); else openEvents.delete(ev); }
+    if (ev) { if (e.target.open) { openEvents.add(ev); drawWaves(); } else openEvents.delete(ev); }
   }, true);
   $('#snd-events').addEventListener('change', e => {
     const d = e.target.dataset;
@@ -1720,7 +1778,7 @@
     const move = ev2 => {
       at = fit(m, t.src, Math.round(snap(at0 + (ev2.clientX - x0) / w * Sound.MAX_LEN) * 100) / 100);
       bar.style.left = pct(at);
-      bar.textContent = at.toFixed(1) + ' s';
+      bar.querySelector('span').textContent = at.toFixed(1) + ' s';
     };
     const up = () => {
       bar.removeEventListener('pointermove', move);
@@ -1802,30 +1860,102 @@
     b.textContent = await cloudSync() ? 'Abgeglichen ✓' : 'Jetzt abgleichen';
   });
 
-  $('#btn-cloud-pull').addEventListener('click', e => {
+  // «Von der Datenbank laden»: Stand wählen (die letzten 10 und je einer pro Tag), dann nur die Töne oder alles übernehmen.
+  let versions = [], versionSel = null;
+  $('#btn-cloud-pull').addEventListener('click', async e => {
     const b = e.currentTarget;
+    b.textContent = 'Lade …';
+    try {
+      versions = await neonQuery(`select id, to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as at,
+          jsonb_array_length(data->'games') as games,
+          (select count(*) from jsonb_array_elements(data->'players') as x(p) where coalesce(x.p->>'deleted', '') <> 'true') as players,
+          coalesce(jsonb_array_length(data->'settings'->'sounds'->'clips'), 0) as clips
+        from darts_backup
+        where id in (select id from darts_backup order by id desc limit 10)
+           or id in (select max(id) from darts_backup group by created_at::date)
+        order by id desc limit 60`);
+      if (!versions.length) throw new Error('Noch nichts in der Datenbank');
+      versionSel = null;
+      renderVersions();
+      $('#cloud-versions').hidden = false;
+    } catch (err) {
+      cloudError = err.message;
+      renderSettings();
+    }
+    b.textContent = 'Von der Datenbank laden';
+  });
+
+  function renderVersions() {
+    const when = d => new Date(d).toLocaleString('de-CH', { weekday: 'short', day: '2-digit', month: '2-digit',
+      year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    $('#cloud-version-list').innerHTML = versions.map(v => {
+      const id = Number(v.id), on = id === versionSel;
+      return `<li data-version="${id}" class="${on ? 'on' : ''}"><input type="radio" name="version"${on ? ' checked' : ''} aria-label="Stand wählen">` +
+        `<span><b>${esc(when(v.at))}</b> <span class="hint">· ${Number(v.games)} Spiele · ${Number(v.players)} Spielende · ` +
+        `${Number(v.clips)} Aufnahmen</span></span></li>`;
+    }).join('');
+    $('#btn-version-sounds').disabled = versionSel === null;
+    $('#btn-version-all').disabled = versionSel === null;
+  }
+  $('#cloud-version-list').addEventListener('click', e => {
+    const li = e.target.closest('[data-version]');
+    if (!li) return;
+    versionSel = Number(li.dataset.version);
+    renderVersions();
+  });
+  $('#btn-version-close').addEventListener('click', () => { $('#cloud-versions').hidden = true; });
+
+  // Nur die Töne (Mischung und Liste der Aufnahmen) aus dem Stand übernehmen; fehlende Aufnahmen holt syncSounds.
+  $('#btn-version-sounds').addEventListener('click', async e => {
+    const b = e.currentTarget;
+    b.textContent = 'Lade …';
+    try {
+      const rows = await neonQuery("select data->'settings'->'sounds' as s from darts_backup where id = $1", [versionSel]);
+      if (!rows.length) throw new Error('Stand nicht mehr vorhanden');
+      const s = rows[0].s ? JSON.parse(rows[0].s) : null;
+      Darts.cleanData({ players: [], games: [], settings: { sounds: s } });   // Form prüfen, wirft bei Unsinn
+      if (!db.settings) db.settings = {};
+      if (s) db.settings.sounds = s; else delete db.settings.sounds;
+      saveDb();
+      b.textContent = 'Töne übernommen ✓';
+      setTimeout(() => { b.textContent = 'Nur Töne übernehmen'; }, 3000);
+      renderSound();
+      syncSounds();
+    } catch (err) {
+      cloudError = err.message;
+      b.textContent = 'Nur Töne übernehmen';
+      renderSettings();
+    }
+  });
+
+  // Alles ersetzen (Notfall): der gewählte Stand wird zum neusten Stand.
+  $('#btn-version-all').addEventListener('click', e => {
+    const b = e.currentTarget;
+    const v = versions.find(x => Number(x.id) === versionSel);
+    const newer = v ? db.games.filter(g => g.date > v.at).length : 0;
     twoTap(b, async () => {
       delete b.dataset.armed;
       b.classList.remove('danger');
       b.textContent = 'Lade …';
       try {
-        // Notfall: den Stand der Datenbank unverändert übernehmen (nicht abgeglichene Änderungen hier gehen verloren)
-        const rows = await neonQuery('select id, data from darts_backup order by id desc limit 1');
-        if (!rows.length) throw new Error('Noch nichts in der Datenbank');
+        const rows = await neonQuery('select data, (select max(id) from darts_backup) as top from darts_backup where id = $1', [versionSel]);
+        if (!rows.length) throw new Error('Stand nicht mehr vorhanden');
         db = Darts.cleanData(JSON.parse(rows[0].data));
         shadow = Darts.snapshot(db);
         save(KEY, db);
-        cloud.base = Number(rows[0].id);
-        cloud.dirty = false;
+        cloud.base = Number(rows[0].top);
+        cloud.dirty = versionSel !== cloud.base;   // älterer Stand: als neusten Stand hochladen
         saveCloud();
         applySettings();
-        b.textContent = 'Geladen ✓';
+        $('#cloud-versions').hidden = true;
+        if (cloud.dirty) cloudSync(); else syncSounds();
       } catch (err) {
         cloudError = err.message;
-        b.textContent = 'Von der Datenbank laden';
       }
+      b.textContent = 'Alles ersetzen';
       renderSettings();
     });
+    if (b.dataset.armed && newer) b.textContent = `Sicher? ${newer} neuere Spiele hier weg`;
   });
 
   // Abgleichen: beim Start, wenn die App wieder sichtbar oder online ist und jede Minute, solange sie offen ist.
