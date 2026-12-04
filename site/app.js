@@ -483,6 +483,15 @@
     });
   }
 
+  // Spieldauer fürs Siegerfenster: «45 s», «7:05 min», «1:02 h»
+  function fmtDuration(secs) {
+    const s = Math.max(0, Math.round(secs || 0));
+    if (s < 60) return `${s} s`;
+    const pad = n => String(n).padStart(2, '0');
+    if (s < 3600) return `${Math.floor(s / 60)}:${pad(s % 60)} min`;
+    return `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)} h`;
+  }
+
   // before: das Spiel vor der letzten Aufnahme – für «Zurück ins Spiel», falls falsch erfasst.
   function finishGame(winner, before) {
     const g = game;
@@ -510,7 +519,8 @@
     $('#win-text').textContent = `${g.thrown[i]} Pfeile` +
       (x01 ? ` · Ø ${(g.scored[i] / g.thrown[i] * 3).toFixed(1)} pro Aufnahme` : '') +
       (g.mode === 'cricket' ? ` · ${g.points[i]} Punkte` : '') +
-      (tour ? ` · Turnier «${tour.name}»` : '');
+      (tour ? ` · Turnier «${tour.name}»` : '') +
+      ` · Dauer ${fmtDuration(entry.secs)}`;
     $('#win-rematch').hidden = !!tour;
     $('#win-new').textContent = tour ? 'Zum Turnier' : 'Neues Spiel';
     $('#win').hidden = false;
@@ -922,12 +932,13 @@
 
     const elo = Darts.eloRatings(games);
     const eloRows = players.filter(p => elo.played[p.id])
-      .map(p => ({ p, r: elo.rating[p.id], n: elo.played[p.id], w: elo.won[p.id] || 0 }))
+      .map(p => ({ p, r: elo.rating[p.id], w: elo.won[p.id] || 0 }))
       .sort((a, b) => b.r - a.r);
     $('#table-elo').innerHTML = eloRows.length
-      ? '<tr><th>#</th><th>Name</th><th class="num">Elo</th><th class="num">Spiele</th><th class="num">Siege</th></tr>' +
+      // Ohne Spalte «Spiele»: die Anzahl liesse sich als «spielt statt arbeitet» lesen (Andrea 4.12.2026).
+      ? '<tr><th>#</th><th>Name</th><th class="num">Elo</th><th class="num">Siege</th></tr>' +
         eloRows.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.p.name)}</td><td class="num">${Math.round(x.r)}</td>` +
-          `<td class="num">${x.n}</td><td class="num">${x.w}</td></tr>`).join('')
+          `<td class="num">${x.w}</td></tr>`).join('')
       : '<tr><td class="hint">Noch keine Spiele.</td></tr>';
 
     // Vernetzung: das Gedächtnis «wie oft schon gegeneinander» beginnt jeden Kalendermonat neu.
@@ -1125,8 +1136,7 @@
 
   function renderPlayers() {
     $('#player-list').innerHTML = activePlayers().map(p => {
-      const n = db.games.filter(g => g.players.includes(p.id)).length;
-      return `<li><span>${esc(p.name)} <span class="hint">· ${n} Spiele</span></span>` +
+      return `<li><span>${esc(p.name)}</span>` +
         `<button class="del" data-player="${esc(p.id)}">Löschen</button></li>`;
     }).join('') || '<li class="hint">Noch niemand erfasst.</li>';
   }
