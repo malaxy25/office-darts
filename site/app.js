@@ -251,10 +251,20 @@
   }
 
   board.addEventListener('click', e => {
-    if (!game || turnClosed()) return;
+    if (!game) return;
     const { x, y } = boardPoint(e);
     const h = Darts.hitAt(x, y);
-    addDart({ ...h, x: Math.round(x), y: Math.round(y) });
+    if (editing >= 0 && game.darts[editing]) {
+      // Angetippter Pfeil: das neue Feld ersetzt ihn (auch andere Zahl, nicht nur S/D/T).
+      game.darts[editing] = { ...h, x: Math.round(x), y: Math.round(y) };
+      editing = -1;
+      game.darts = game.darts.slice(0, result().used);
+      saveGame();
+      renderPlay();
+    } else {
+      if (turnClosed()) return;
+      addDart({ ...h, x: Math.round(x), y: Math.round(y) });
+    }
     const f = el('circle', { cx: x, cy: y, r: 26, fill: '#fff', class: 'flash' }, board);
     setTimeout(() => f.remove(), 400);
   });
@@ -279,14 +289,35 @@
     game.darts.push(d);
     saveGame();
     renderPlay();
+    dartSound();
+  }
+
+  // Ton zum eben erfassten Pfeil (nur das wichtigste Ereignis). Der Sieg tönt erst beim Bestätigen.
+  function dartSound() {
+    const r = result(), ds = game.darts, n = ds.length;
+    if (r.win) return;
+    if (r.bust) { Sound.play('bust'); return; }
+    if (isX01(game) && n === 3) {
+      const pts = ds.reduce((s, d) => s + d.points, 0);
+      if (pts === 180) { Sound.play('max'); return; }
+      if (pts >= 100) { Sound.play('ton'); return; }
+    }
+    if (ds[n - 1].value === 0) Sound.play(n === 3 && ds.every(d => d.value === 0) ? 'miss3' : 'miss');
   }
 
   $('#btn-miss').addEventListener('click', () => {
     if (game && !turnClosed()) addDart({ ...Darts.MISS });
   });
+  // Rückgängig: erst die Pfeile der laufenden Aufnahme, dann ganze Aufnahmen zurück (über den Spielerwechsel hinaus).
   $('#btn-undo').addEventListener('click', () => {
-    if (!game || game.darts.length === 0) return;
-    game.darts.pop();
+    if (!game) return;
+    editing = -1;
+    if (game.darts.length) {
+      game.darts.pop();
+    } else if (game.history && game.history.length) {
+      const history = game.history.slice();
+      game = { ...history.pop(), history };
+    } else return;
     saveGame();
     renderPlay();
   });
@@ -330,6 +361,10 @@
       game.scored[p] += game.rest[p] - r.remaining;
       game.rest[p] = r.remaining;
     }
+    // Stand vor dieser Aufnahme (mit ihren Pfeilen) für «Rückgängig» nach dem Wechsel; die letzten 30 genügen.
+    const snap = { ...before };
+    delete snap.history;
+    game.history = (before.history || []).concat([snap]).slice(-30);
     game.darts = [];
     editing = -1;
     if (r.win) {
@@ -467,7 +502,15 @@
     $('#btn-confirm').disabled = !closed;
     $('#btn-confirm').textContent = r.win ? 'Sieg bestätigen' : 'Bestätigen – nächste Person';
     $('#btn-miss').disabled = closed;
-    $('#btn-undo').disabled = game.darts.length === 0;
+    const prev = !game.darts.length && game.history && game.history.length && game.history[game.history.length - 1];
+    $('#btn-undo').disabled = !game.darts.length && !prev;
+    $('#btn-undo').textContent = prev ? '↶ ' + playerName(prev.players[prev.current]) : 'Rückgängig';
+    $('#btn-undo').title = prev ? `Zurück zur letzten Aufnahme von ${playerName(prev.players[prev.current])}` : '';
+    renderSoundToggle();
+    if (editing >= 0 && game.darts[editing]) {
+      info.className = 'turn-info';
+      info.textContent = `Pfeil ${editing + 1}: Feld wählen oder auf der Scheibe neu antippen.`;
+    }
 
     highlightBoard(r);
 
@@ -492,6 +535,7 @@
 
   // before: das Spiel vor der letzten Aufnahme – für «Zurück ins Spiel», falls falsch erfasst.
   function finishGame(winner, before) {
+    Sound.play('win');
     const g = game;
     const i = g.players.indexOf(winner);
     const x01 = isX01(g);
@@ -1208,7 +1252,13 @@
     $('#set-name').value = setting('name');
     $('#set-banner').value = setting('banner');
     $('#set-pin-hint').value = load(KEY_PIN_HINT, '');
-    if (document.activeElement !== $('#cloud-url')) $('#cloud-url').value = cloud.url;
+    // Gespeicherter Zugang nur verdeckt (ohne Passwort) zeigen; das Feld ist für einen neuen Zugang.
+    $('#cloud-saved').hidden = !cloud.url;
+    $('#cloud-saved').textContent = cloud.url ? 'Gespeichert: ' + maskUrl(cloud.url) : '';
+    $('#cloud-url').placeholder = cloud.url ? 'Neuen Zugang eingeben, um ihn zu ersetzen'
+      : 'postgresql://darts_tablet:…@ep-….neon.tech/neondb';
+    $('#btn-cloud-remove').disabled = !cloud.url;
+    renderSound();
     renderCloud();
     renderPersist();
     const last = load(KEY_BACKUP, null);
@@ -1437,12 +1487,16 @@
   $('#btn-cloud-save').addEventListener('click', async e => {
     const b = e.currentTarget;
     const url = $('#cloud-url').value.trim();
-    cloud.url = url;
-    cloud.base = null;   // andere Datenbank: beim nächsten Abgleich alles zusammenführen und hochladen
-    cloud.dirty = !!url;
+    if (!url && !cloud.url) return;
+    if (url && url !== cloud.url) {
+      cloud.url = url;
+      cloud.base = null;   // andere Datenbank: beim nächsten Abgleich alles zusammenführen und hochladen
+      cloud.dirty = true;
+    }
     cloudError = '';
     saveCloud();
-    if (!url) { b.textContent = 'Entfernt ✓'; renderSettings(); return; }
+    $('#cloud-url').value = '';
+    $('#cloud-url').type = 'password';
     b.textContent = 'Teste …';
     try {
       neonEndpoint(url);
@@ -1454,6 +1508,100 @@
       b.textContent = 'Speichern und testen';
     }
     renderSettings();
+  });
+
+  $('#btn-cloud-remove').addEventListener('click', e => {
+    const b = e.currentTarget;
+    twoTap(b, () => {
+      delete b.dataset.armed;
+      b.classList.remove('danger');
+      b.textContent = 'Zugang entfernen';
+      cloud.url = '';
+      cloud.base = null;
+      cloud.dirty = false;
+      cloudError = '';
+      saveCloud();
+      renderSettings();
+    });
+  });
+
+  // postgresql://user:passwort@host/db → postgresql://user:•••@host/db
+  function maskUrl(url) { return url.replace(/^([a-z]+:\/\/[^:/@]*:)[^@]*@/i, '$1•••@'); }
+
+  // ---- Töne ----
+
+  function renderSoundToggle() {
+    const on = Sound.config().on;
+    $('#btn-sound').textContent = on ? '🔊' : '🔇';
+    $('#btn-sound').setAttribute('aria-label', on ? 'Töne ausschalten' : 'Töne einschalten');
+  }
+  $('#btn-sound').addEventListener('click', () => {
+    const c = Sound.config();
+    c.on = !c.on;
+    Sound.setConfig(c);
+    renderSoundToggle();
+  });
+
+  var recording = null;   // { ev, stop } während einer Aufnahme (var: renderSettings kann vorher laufen)
+  async function renderSound() {
+    const c = Sound.config();
+    $('#snd-on').value = c.on ? '1' : '0';
+    const opts = sel => '<option value="">Keine Melodie</option>' + Object.keys(Sound.MELODIES)
+      .map(id => `<option value="${id}"${id === sel ? ' selected' : ''}>${esc(Sound.MELODIES[id].name)}</option>`).join('');
+    const rows = await Promise.all(Sound.EVENTS.map(async e => {
+      const clips = await Sound.clips(e.id);
+      const rec = recording && recording.ev === e.id;
+      return `<tr><td><b>${esc(e.name)}</b></td>` +
+        `<td><select data-snd-melody="${e.id}">${opts(c.melody[e.id])}</select></td>` +
+        '<td><div class="clips">' + clips.map((k, i) =>
+          `<button data-snd-clip="${esc(k.id)}" title="Aufnahme ${i + 1} abspielen">▶ ${i + 1}</button>` +
+          `<button data-snd-del="${esc(k.id)}" title="Aufnahme ${i + 1} löschen">✕</button>`).join('') +
+        (clips.length < Sound.MAX_CLIPS || rec
+          ? `<button class="rec" data-snd-rec="${e.id}">${rec ? '■ Stopp' : '● Aufnehmen'}</button>` : '') +
+        `</div></td><td><button data-snd-test="${e.id}">Test</button></td></tr>`;
+    }));
+    $('#snd-table').innerHTML = rows.join('');
+  }
+  $('#snd-on').addEventListener('change', e => {
+    const c = Sound.config();
+    c.on = e.target.value === '1';
+    Sound.setConfig(c);
+    renderSoundToggle();
+  });
+  $('#snd-table').addEventListener('change', e => {
+    const ev = e.target.dataset.sndMelody;
+    if (!ev) return;
+    const c = Sound.config();
+    c.melody[ev] = e.target.value;
+    Sound.setConfig(c);
+    if (e.target.value) Sound.playMelody(e.target.value);
+  });
+  $('#snd-table').addEventListener('click', async e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const d = b.dataset;
+    $('#snd-error').textContent = '';
+    try {
+      if (d.sndTest) Sound.play(d.sndTest, true);
+      else if (d.sndClip) await Sound.playClip(d.sndClip);
+      else if (d.sndDel) { await Sound.removeClip(d.sndDel); renderSound(); }
+      else if (d.sndRec) {
+        if (recording) { recording.stop(); return; }
+        const ev = d.sndRec;
+        const r = await Sound.record();
+        recording = { ev, stop: r.stop };
+        renderSound();
+        const blob = await r.done;
+        recording = null;
+        if (blob.size) await Sound.addClip(ev, blob);
+        renderSound();
+      }
+    } catch (err) {
+      recording = null;
+      $('#snd-error').textContent = err.name === 'NotAllowedError'
+        ? 'Kein Zugriff aufs Mikrofon – im Browser erlauben.' : err.message;
+      renderSound();
+    }
   });
 
   $('#btn-cloud-push').addEventListener('click', async e => {

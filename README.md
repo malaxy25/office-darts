@@ -27,10 +27,12 @@ Eine statische Seite ([`site/`](site/)), als App auf dem Tablet neben der Scheib
 
 - **Treffer erfassen:** Scheibe antippen, wo die drei Pfeile stecken – 501/301 (Double- oder Single-Out,
   Finish-Vorschlag), Cricket und Around the Clock. Das Resultat ergibt sich daraus, kein Login nötig.
+  Falsch erfasst: Pfeil antippen und Feld neu wählen; «Rückgängig» geht auch über den Spielerwechsel zurück.
 - **Zwei Ranglisten** (Gesamt, Jahr, Quartal, Monat) mit Ehrentafel:
   - **Können** – eine Elo-Wertung: Wer gegen Stärkere gewinnt, steigt mehr.
-  - **Vernetzung** – Punkte für neue und seltene Gegnerinnen und Gegner; «Mit wem noch nie?».
+  - **Vernetzung** – 1 Punkt pro Gegenüber und Monat (die Anzahl Spiele zählt nicht); «Mit wem noch nie?».
 - **Turnier (K.-o.)** mit Auslosung pro Runde, Freilos, kleinem Final und Podest.
+- **Töne** (Standard aus): eigene Melodien und eigene Sprachaufnahmen je Ereignis (Daneben, Bust, 180, Sieg …).
 - **Info:** Spielregeln, Hausregeln und der Hinweis zur Arbeitszeit.
 - **Daten:** im Browser des Tablets, dazu Sicherungsdatei und optional eine Neon-Datenbank, über die sich
   mehrere Geräte abgleichen (siehe unten).

@@ -66,6 +66,7 @@
     <div class="play">
       <div class="board-wrap">
         <svg id="board" viewBox="-232 -232 464 464" aria-label="Dartscheibe – antippen, wo der Pfeil steckt"></svg>
+        <button id="btn-sound" class="sound-toggle" aria-label="Töne ein/aus"></button>
       </div>
       <aside class="panel">
         <div id="scores" class="scores"></div>
@@ -251,6 +252,22 @@
       <ul id="recent" class="list"></ul>
     </section>
     <section class="card">
+      <h2>Töne</h2>
+      <p class="hint">Pro Ereignis spielt erst die Melodie, danach eine zufällige eigene Aufnahme (höchstens 3 je Ereignis,
+        je bis 4 Sekunden). Aufnahmen bleiben nur auf diesem Gerät, nicht in Datenbank und Sicherung. Im Spiel schaltet
+        der Knopf oben rechts auf der Scheibe die Töne ein und aus.</p>
+      <div class="row">
+        <label>Töne
+          <select id="snd-on">
+            <option value="0">Aus</option>
+            <option value="1">Ein</option>
+          </select>
+        </label>
+      </div>
+      <p id="snd-error" class="hint warn" role="alert"></p>
+      <table id="snd-table" class="snd-table"></table>
+    </section>
+    <section class="card">
       <h2>Speicher</h2>
       <p class="hint">Alles liegt im Speicher dieses Browsers. Wer die Browserdaten löscht, löscht auch die Resultate.</p>
       <p id="persist-status" class="hint"></p>
@@ -264,6 +281,7 @@
         Gerät spielen. Die Zugangsdaten bleiben nur auf diesem Gerät und kommen nicht in die Sicherungsdatei.</p>
       <div class="row">
         <label class="grow">Verbindung (postgresql://…)
+          <span id="cloud-saved" class="hint" hidden></span>
           <span class="pw">
             <input id="cloud-url" type="password" autocomplete="off" spellcheck="false" placeholder="postgresql://darts_tablet:…@ep-….neon.tech/neondb">
             <button type="button" class="eye" aria-label="Eingabe zeigen">👁</button>
@@ -276,6 +294,7 @@
         <button id="btn-cloud-push">Jetzt abgleichen</button>
         <button id="btn-cloud-pull" title="Notfall: Stand der Datenbank übernehmen, nicht abgeglichene Änderungen hier gehen verloren">Von der Datenbank laden</button>
         <button id="btn-cloud-qr">QR-Code fürs Tablet</button>
+        <button id="btn-cloud-remove">Zugang entfernen</button>
       </div>
       <div id="cloud-qr" hidden>
         <p class="hint">Mit der Kamera des Tablets scannen und den Link öffnen – das Tablet fragt nach der Admin-PIN und
@@ -452,6 +471,7 @@
 
   <script src="qrcode.js"></script>
   <script src="scoring.js"></script>
+  <script src="sound.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
