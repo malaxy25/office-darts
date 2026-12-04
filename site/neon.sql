@@ -64,3 +64,30 @@ revoke temporary on database neondb from public;
 grant execute on function darts_save(jsonb) to darts_tablet;
 grant execute on function darts_sync(jsonb, bigint) to darts_tablet;
 grant select on darts_backup to darts_tablet;
+
+-- ---------------------------------------------------------------- Toene (Dezember 2026)
+-- Eigene Aufnahmen: je Aufnahme eine Zeile, unveraenderlich. Bestehende Datenbank: nur diesen Abschnitt ausfuehren.
+-- Aufnahmen, die im neusten Stand nicht mehr vorkommen und aelter als ein Tag sind, raeumt darts_sound_put weg.
+create table if not exists darts_sound (
+  id text primary key,
+  created_at timestamptz not null default now(),
+  mime text not null,
+  data text not null
+);
+
+create or replace function darts_sound_put(sid text, smime text, sdata text) returns void
+language plpgsql security definer set search_path = public as $$
+declare used jsonb;
+begin
+  if sid !~ '^[A-Za-z0-9-]{1,40}$' or smime !~ '^audio/[A-Za-z0-9.+-]{1,40}$' then raise exception 'Ton ungueltig'; end if;
+  if length(sdata) > 200000 or sdata !~ '^[A-Za-z0-9+/=]*$' then raise exception 'Ton zu gross oder ungueltig'; end if;
+  select data->'settings'->'sounds'->'clips' into used from darts_backup order by id desc limit 1;
+  delete from darts_sound s where s.created_at < now() - interval '1 day'
+    and not exists (select 1 from jsonb_array_elements(coalesce(used, '[]'::jsonb)) c where c->>'id' = s.id);
+  if (select count(*) from darts_sound) >= 60 then raise exception 'Zu viele Toene (hoechstens 60)'; end if;
+  insert into darts_sound (id, mime, data) values (sid, smime, sdata) on conflict (id) do nothing;
+end $$;
+
+revoke execute on function darts_sound_put(text, text, text) from public;
+grant execute on function darts_sound_put(text, text, text) to darts_tablet;
+grant select on darts_sound to darts_tablet;

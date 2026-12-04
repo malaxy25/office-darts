@@ -1308,8 +1308,11 @@
     twoTap(b, () => { clearData(true); delete b.dataset.armed; b.classList.remove('danger'); b.textContent = 'Alles gelöscht ✓'; });
   });
 
-  $('#btn-export').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+  $('#btn-export').addEventListener('click', async () => {
+    const out = JSON.parse(JSON.stringify(db));
+    const sounds = await soundDataForBackup();
+    if (Object.keys(sounds).length) out.soundData = sounds;
+    const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `office-darts-${new Date().toISOString().slice(0, 10)}.json`;
@@ -1323,7 +1326,11 @@
     const file = e.target.files[0];
     if (!file) return;
     try {
-      db = Darts.cleanData(JSON.parse(await file.text()));
+      const raw = JSON.parse(await file.text());
+      const soundData = raw && raw.soundData;   // Aufnahmen (base64) – nicht durch cleanData, eigene Prüfung
+      if (raw) delete raw.soundData;
+      db = Darts.cleanData(raw);
+      await importSoundData(soundData);
       saveDb();
       applySettings();
       renderSettings();
@@ -1453,6 +1460,7 @@
       cloud.last = new Date().toISOString();
       cloudError = '';
       save(KEY_BACKUP, cloud.last);
+      syncSounds();
     } catch (err) {
       cloudError = err.message;
     }
@@ -1529,80 +1537,264 @@
   function maskUrl(url) { return url.replace(/^([a-z]+:\/\/[^:/@]*:)[^@]*@/i, '$1•••@'); }
 
   // ---- Töne ----
+  // Mischung pro Ereignis in den Einstellungen (db.settings.sounds → Abgleich und Sicherung); Aufnahmen in IndexedDB,
+  // über die Neon-Tabelle darts_sound abgeglichen und in der Sicherungsdatei als soundData mitgegeben.
+
+  Sound.setSource(() => db.settings && db.settings.sounds);
 
   function renderSoundToggle() {
-    const on = Sound.config().on;
+    const on = Sound.isOn();
     $('#btn-sound').textContent = on ? '🔊' : '🔇';
     $('#btn-sound').setAttribute('aria-label', on ? 'Töne ausschalten' : 'Töne einschalten');
   }
-  $('#btn-sound').addEventListener('click', () => {
-    const c = Sound.config();
-    c.on = !c.on;
-    Sound.setConfig(c);
+  function setSoundOn(on) {
+    Sound.setOn(on);
+    if (on) Sound.preload();
     renderSoundToggle();
-  });
-
-  var recording = null;   // { ev, stop } während einer Aufnahme (var: renderSettings kann vorher laufen)
-  async function renderSound() {
-    const c = Sound.config();
-    $('#snd-on').value = c.on ? '1' : '0';
-    const opts = sel => '<option value="">Keine Melodie</option>' + Object.keys(Sound.MELODIES)
-      .map(id => `<option value="${id}"${id === sel ? ' selected' : ''}>${esc(Sound.MELODIES[id].name)}</option>`).join('');
-    const rows = await Promise.all(Sound.EVENTS.map(async e => {
-      const clips = await Sound.clips(e.id);
-      const rec = recording && recording.ev === e.id;
-      return `<tr><td><b>${esc(e.name)}</b></td>` +
-        `<td><select data-snd-melody="${e.id}">${opts(c.melody[e.id])}</select></td>` +
-        '<td><div class="clips">' + clips.map((k, i) =>
-          `<button data-snd-clip="${esc(k.id)}" title="Aufnahme ${i + 1} abspielen">▶ ${i + 1}</button>` +
-          `<button data-snd-del="${esc(k.id)}" title="Aufnahme ${i + 1} löschen">✕</button>`).join('') +
-        (clips.length < Sound.MAX_CLIPS || rec
-          ? `<button class="rec" data-snd-rec="${e.id}">${rec ? '■ Stopp' : '● Aufnehmen'}</button>` : '') +
-        `</div></td><td><button data-snd-test="${e.id}">Test</button></td></tr>`;
-    }));
-    $('#snd-table').innerHTML = rows.join('');
   }
-  $('#snd-on').addEventListener('change', e => {
-    const c = Sound.config();
-    c.on = e.target.value === '1';
-    Sound.setConfig(c);
-    renderSoundToggle();
-  });
-  $('#snd-table').addEventListener('change', e => {
-    const ev = e.target.dataset.sndMelody;
-    if (!ev) return;
-    const c = Sound.config();
-    c.melody[ev] = e.target.value;
-    Sound.setConfig(c);
-    if (e.target.value) Sound.playMelody(e.target.value);
-  });
-  $('#snd-table').addEventListener('click', async e => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    const d = b.dataset;
+  $('#btn-sound').addEventListener('click', () => setSoundOn(!Sound.isOn()));
+  $('#snd-on').addEventListener('change', e => setSoundOn(e.target.value === '1'));
+
+  var recording = null;        // laufende Aufnahme { stop }
+  var dragging = false;        // Balken wird verschoben: nicht neu zeichnen
+  var openEvents = new Set();  // aufgeklappte Ereignisse
+  var soundSyncNote = '';
+  const MAX_CLIPS = 20;
+
+  function saveMix(m) {
+    if (!db.settings) db.settings = {};
+    db.settings.sounds = m;
+    saveDb();
+  }
+  const pct = s => (s / Sound.MAX_LEN * 100).toFixed(2) + '%';
+  const fit = (m, src, at) => Math.max(0, Math.min(at, Sound.MAX_LEN - Sound.durOf(m, src)));
+
+  function renderSound() {
+    if (dragging) return;
+    const m = Sound.mix();
+    $('#snd-on').value = Sound.isOn() ? '1' : '0';
+    $('#snd-sync').textContent = soundSyncNote;
+    $('#snd-rec').textContent = recording ? '■ Stopp' : '● Aufnehmen';
+    $('#snd-rec').disabled = !recording && m.clips.length >= MAX_CLIPS;
+    $('#snd-clips').innerHTML = m.clips.map(c =>
+      `<li><input data-clip-name="${esc(c.id)}" value="${esc(c.name)}" maxlength="40" aria-label="Name der Aufnahme">` +
+      `<span class="hint">${c.dur.toFixed(1)} s</span>` +
+      `<button data-clip-play="${esc(c.id)}" aria-label="Abspielen">▶</button>` +
+      `<button class="del" data-clip-del="${esc(c.id)}">Löschen</button></li>`).join('') ||
+      '<li class="hint">Noch keine Aufnahmen.</li>';
+
+    const options = sel => '<optgroup label="Eingebaut">' + Object.keys(Sound.MELODIES).map(id =>
+        `<option value="${id}"${id === sel ? ' selected' : ''}>${esc(Sound.MELODIES[id].name)}</option>`).join('') + '</optgroup>' +
+      (m.clips.length ? '<optgroup label="Aufnahmen">' + m.clips.map(c =>
+        `<option value="${esc(c.id)}"${c.id === sel ? ' selected' : ''}>${esc(c.name)}</option>`).join('') + '</optgroup>' : '');
+    const ruler = [0, 1, 2, 3, 4, 5, 6].map(s => `<span data-left="${pct(s)}">${s} s</span>`).join('');
+    $('#snd-events').innerHTML = Sound.EVENTS.map(e => {
+      const tracks = m.events[e.id];
+      return `<details class="snd-ev" data-ev="${e.id}"${openEvents.has(e.id) ? ' open' : ''}>` +
+        `<summary><b>${esc(e.name)}</b> <span class="hint">${tracks.map(t => esc(Sound.nameOf(m, t.src))).join(' + ') || 'still'}</span></summary>` +
+        '<div class="tl">' + tracks.map((t, i) =>
+          `<div class="tl-row"><select data-tr-src="${i}" aria-label="Ton">${options(t.src)}</select>` +
+          `<div class="tl-lane"><div class="tl-bar" data-tr-bar="${i}" data-left="${pct(t.at)}" data-width="${pct(Sound.durOf(m, t.src))}">` +
+          `${t.at.toFixed(1)} s</div><i class="tl-head"></i></div>` +
+          `<input type="range" min="0" max="1" step="0.05" value="${t.vol}" data-tr-vol="${i}" aria-label="Lautstärke">` +
+          `<button class="del" data-tr-del="${i}" aria-label="Spur entfernen">✕</button></div>`).join('') +
+        `<div class="tl-row"><span></span><div class="tl-lane tl-ruler">${ruler}</div><span></span><span></span></div></div>` +
+        '<div class="row buttons">' + (tracks.length < Sound.MAX_TRACKS ? '<button data-tr-add>+ Ton</button>' : '') +
+        '<button data-ev-play>▶ Abspielen</button><button data-ev-reset>Standard</button></div></details>';
+    }).join('');
+    // Positionen per Script: die Content-Security-Policy (style-src 'self') sperrt style="…" im HTML.
+    $$('#snd-events [data-left]').forEach(el => {
+      el.style.left = el.dataset.left;
+      if (el.dataset.width) el.style.width = el.dataset.width;
+    });
+  }
+
+  // Aufnehmen
+  $('#snd-rec').addEventListener('click', async () => {
     $('#snd-error').textContent = '';
+    if (recording) { recording.stop(); return; }
     try {
-      if (d.sndTest) Sound.play(d.sndTest, true);
-      else if (d.sndClip) await Sound.playClip(d.sndClip);
-      else if (d.sndDel) { await Sound.removeClip(d.sndDel); renderSound(); }
-      else if (d.sndRec) {
-        if (recording) { recording.stop(); return; }
-        const ev = d.sndRec;
-        const r = await Sound.record();
-        recording = { ev, stop: r.stop };
-        renderSound();
-        const blob = await r.done;
-        recording = null;
-        if (blob.size) await Sound.addClip(ev, blob);
-        renderSound();
-      }
+      recording = await Sound.record();
+      renderSound();
+      const c = await recording.done;
+      const m = Sound.mix();
+      m.clips.push({ id: c.id, name: 'Aufnahme ' + (m.clips.length + 1), off: c.off, dur: c.dur });
+      saveMix(m);
+      Sound.playTracks([{ src: c.id, at: 0, vol: 1 }], Sound.mix());
+      syncSounds();
     } catch (err) {
-      recording = null;
       $('#snd-error').textContent = err.name === 'NotAllowedError'
         ? 'Kein Zugriff aufs Mikrofon – im Browser erlauben.' : err.message;
-      renderSound();
     }
+    recording = null;
+    renderSound();
   });
+
+  // Bibliothek: umbenennen, anhören, löschen (auch aus allen Ereignissen)
+  $('#snd-clips').addEventListener('change', e => {
+    const id = e.target.dataset.clipName;
+    if (!id) return;
+    const m = Sound.mix();
+    const c = m.clips.find(x => x.id === id);
+    if (c) { c.name = e.target.value.trim().slice(0, 40) || 'Aufnahme'; saveMix(m); renderSound(); }
+  });
+  $('#snd-clips').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.clipPlay) Sound.playTracks([{ src: b.dataset.clipPlay, at: 0, vol: 1 }], Sound.mix());
+    if (b.dataset.clipDel) twoTap(b, () => {
+      const id = b.dataset.clipDel;
+      const m = Sound.mix();
+      m.clips = m.clips.filter(c => c.id !== id);
+      for (const ev in m.events) m.events[ev] = m.events[ev].filter(t => t.src !== id);
+      saveMix(m);
+      Sound.deleteBlob(id);
+      renderSound();
+    });
+  });
+
+  // Ereignisse: Ton wählen, Lautstärke, Spur dazu/weg, abspielen, Standard
+  const evOf = el => el.closest('[data-ev]').dataset.ev;
+  $('#snd-events').addEventListener('toggle', e => {
+    const ev = e.target.dataset && e.target.dataset.ev;
+    if (ev) { if (e.target.open) openEvents.add(ev); else openEvents.delete(ev); }
+  }, true);
+  $('#snd-events').addEventListener('change', e => {
+    const d = e.target.dataset;
+    if (d.trSrc === undefined && d.trVol === undefined) return;
+    const ev = evOf(e.target), m = Sound.mix(), t = m.events[ev][Number(d.trSrc !== undefined ? d.trSrc : d.trVol)];
+    if (d.trSrc !== undefined) {
+      t.src = e.target.value;
+      t.at = fit(m, t.src, t.at);
+      Sound.playTracks([{ src: t.src, at: 0, vol: t.vol }], m);
+    } else t.vol = Number(e.target.value);
+    saveMix(m);
+    if (d.trSrc !== undefined) renderSound();
+  });
+  $('#snd-events').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const ev = evOf(b), m = Sound.mix(), tracks = m.events[ev];
+    if (b.dataset.trDel !== undefined) tracks.splice(Number(b.dataset.trDel), 1);
+    else if (b.dataset.trAdd !== undefined) {
+      // Neue Spur hinten anhängen (nacheinander); verschieben macht sie gleichzeitig.
+      const src = m.clips.length ? m.clips[m.clips.length - 1].id : 'pling';
+      const end = tracks.reduce((x, t) => Math.max(x, t.at + Sound.durOf(m, t.src)), 0);
+      tracks.push({ src, at: fit(m, src, Math.round(end * 10) / 10), vol: 1 });
+    } else if (b.dataset.evReset !== undefined) m.events[ev] = Sound.defaultMix().events[ev];
+    else if (b.dataset.evPlay !== undefined) {
+      const end = Sound.play(ev, true);
+      b.closest('details').querySelectorAll('.tl-head').forEach(h => {
+        h.style.transition = 'none'; h.style.left = '0'; h.style.display = 'block';
+        void h.offsetWidth;
+        h.style.transition = `left ${end}s linear`; h.style.left = pct(end);
+        setTimeout(() => { h.style.display = ''; }, end * 1000 + 200);
+      });
+      return;
+    } else return;
+    saveMix(m);
+    renderSound();
+  });
+
+  // Balken verschieben (Finger oder Maus). Rastet ein: an Anfang/Ende der anderen Balken (magnetisch), sonst 0.1 s.
+  $('#snd-events').addEventListener('pointerdown', e => {
+    const bar = e.target.closest('[data-tr-bar]');
+    if (!bar) return;
+    e.preventDefault();
+    const ev = evOf(bar), i = Number(bar.dataset.trBar), m = Sound.mix(), t = m.events[ev][i];
+    const w = bar.parentElement.clientWidth, x0 = e.clientX, at0 = t.at;
+    let at = at0;
+    dragging = true;
+    bar.setPointerCapture(e.pointerId);
+    bar.classList.add('drag');
+    const dur = Sound.durOf(m, t.src);
+    const marks = [0];
+    m.events[ev].forEach((o, k) => { if (k !== i) marks.push(o.at, o.at + Sound.durOf(m, o.src)); });
+    const snap = raw => {
+      for (const c of marks) {
+        if (Math.abs(raw - c) < 0.15) return c;              // Anfang an Marke
+        if (Math.abs(raw + dur - c) < 0.15) return c - dur;  // Ende an Marke
+      }
+      return Math.round(raw * 10) / 10;
+    };
+    const move = ev2 => {
+      at = fit(m, t.src, Math.round(snap(at0 + (ev2.clientX - x0) / w * Sound.MAX_LEN) * 100) / 100);
+      bar.style.left = pct(at);
+      bar.textContent = at.toFixed(1) + ' s';
+    };
+    const up = () => {
+      bar.removeEventListener('pointermove', move);
+      bar.removeEventListener('pointerup', up);
+      bar.removeEventListener('pointercancel', up);
+      dragging = false;
+      if (at !== at0) { t.at = at; saveMix(m); }
+      renderSound();
+    };
+    bar.addEventListener('pointermove', move);
+    bar.addEventListener('pointerup', up);
+    bar.addEventListener('pointercancel', up);
+  });
+
+  // ---- Aufnahmen abgleichen (Neon-Tabelle darts_sound) ----
+
+  function toBase64(blob) {
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(String(r.result).split(',')[1] || '');
+      r.onerror = () => rej(r.error);
+      r.readAsDataURL(blob);
+    });
+  }
+  function fromBase64(data, mime) {
+    const bin = atob(data), bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  }
+  const SOUND_ID = /^[A-Za-z0-9-]{1,40}$/, SOUND_MIME = /^audio\/[A-Za-z0-9.+-]{1,40}$/;
+
+  let soundSyncing = false;
+  async function syncSounds() {
+    const ids = Sound.mix().clips.map(c => c.id);
+    if (!cloud.url || soundSyncing || !ids.length) return;
+    soundSyncing = true;
+    try {
+      const remote = new Set((await neonQuery('select id from darts_sound')).map(r => r.id));
+      for (const id of ids) {
+        const blob = await Sound.getBlob(id);
+        if (blob && !remote.has(id)) {
+          await neonQuery('select darts_sound_put($1, $2, $3)', [id, blob.type || 'audio/webm', await toBase64(blob)]);
+        } else if (!blob && remote.has(id)) {
+          const rows = await neonQuery('select mime, data from darts_sound where id = $1', [id]);
+          if (rows.length && SOUND_MIME.test(rows[0].mime)) await Sound.putBlob(id, fromBase64(rows[0].data, rows[0].mime));
+        }
+      }
+      soundSyncNote = '';
+    } catch (err) {
+      soundSyncNote = /darts_sound.*(does not exist|existiert nicht)/i.test(String(err.message))
+        ? 'Aufnahmen werden noch nicht abgeglichen: in Neon den Abschnitt «Töne» aus neon.sql ausführen.'
+        : 'Abgleich der Aufnahmen: ' + err.message;
+    }
+    soundSyncing = false;
+    if (!$('#view-settings').hidden) renderSound();
+  }
+
+  // Sicherungsdatei: Aufnahmen als soundData (base64) mitgeben bzw. übernehmen
+  async function soundDataForBackup() {
+    const out = {};
+    for (const c of Sound.mix().clips) {
+      const b = await Sound.getBlob(c.id);
+      if (b) out[c.id] = { mime: b.type || 'audio/webm', data: await toBase64(b) };
+    }
+    return out;
+  }
+  async function importSoundData(sd) {
+    if (!sd || typeof sd !== 'object') return;
+    for (const id of Object.keys(sd)) {
+      const s = sd[id];
+      if (!SOUND_ID.test(id) || !s || !SOUND_MIME.test(s.mime) || typeof s.data !== 'string' || s.data.length > 300000) continue;
+      try { await Sound.putBlob(id, fromBase64(s.data, s.mime)); } catch (e) { /* kaputt: weglassen */ }
+    }
+  }
 
   $('#btn-cloud-push').addEventListener('click', async e => {
     const b = e.currentTarget;

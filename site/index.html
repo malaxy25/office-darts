@@ -253,19 +253,26 @@
     </section>
     <section class="card">
       <h2>Töne</h2>
-      <p class="hint">Pro Ereignis spielt erst die Melodie, danach eine zufällige eigene Aufnahme (höchstens 3 je Ereignis,
-        je bis 4 Sekunden). Aufnahmen bleiben nur auf diesem Gerät, nicht in Datenbank und Sicherung. Im Spiel schaltet
-        der Knopf oben rechts auf der Scheibe die Töne ein und aus.</p>
+      <p class="hint">Pro Ereignis eine Mischung: jede Zeile ist ein Ton, der Balken zeigt, wann er spielt. Balken verschieben –
+        nebeneinander laufen die Töne nacheinander, übereinander gleichzeitig. Rechts die Lautstärke. Mischung und Aufnahmen
+        gelten für alle Geräte (Datenbank und Sicherung); ein- und ausschalten gilt nur für dieses Gerät, im Spiel auch
+        mit dem Knopf oben rechts auf der Scheibe.</p>
       <div class="row">
-        <label>Töne
+        <label>Töne auf diesem Gerät
           <select id="snd-on">
             <option value="0">Aus</option>
             <option value="1">Ein</option>
           </select>
         </label>
       </div>
+      <h3>Aufnahmen</h3>
+      <p class="hint">Bis 4 Sekunden; Stille am Anfang und Ende wird übersprungen.</p>
+      <ul id="snd-clips" class="list snd-clips"></ul>
+      <div class="row buttons"><button id="snd-rec" class="rec">● Aufnehmen</button></div>
       <p id="snd-error" class="hint warn" role="alert"></p>
-      <table id="snd-table" class="snd-table"></table>
+      <p id="snd-sync" class="hint warn"></p>
+      <h3>Ereignisse</h3>
+      <div id="snd-events"></div>
     </section>
     <section class="card">
       <h2>Speicher</h2>

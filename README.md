@@ -32,7 +32,8 @@ Eine statische Seite ([`site/`](site/)), als App auf dem Tablet neben der Scheib
   - **Können** – eine Elo-Wertung: Wer gegen Stärkere gewinnt, steigt mehr.
   - **Vernetzung** – 1 Punkt pro Gegenüber und Monat (die Anzahl Spiele zählt nicht); «Mit wem noch nie?».
 - **Turnier (K.-o.)** mit Auslosung pro Runde, Freilos, kleinem Final und Podest.
-- **Töne** (Standard aus): eigene Melodien und eigene Sprachaufnahmen je Ereignis (Daneben, Bust, 180, Sieg …).
+- **Töne** (Standard aus, pro Gerät): je Ereignis (Daneben, Bust, 180, Sieg …) eine Mischung aus eingebauten Tönen und
+  eigenen Aufnahmen auf einer Zeitleiste; Aufnahmen über die Neon-Tabelle `darts_sound` (Abschnitt «Töne» in `site/neon.sql`).
 - **Info:** Spielregeln, Hausregeln und der Hinweis zur Arbeitszeit.
 - **Daten:** im Browser des Tablets, dazu Sicherungsdatei und optional eine Neon-Datenbank, über die sich
   mehrere Geräte abgleichen (siehe unten).

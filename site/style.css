@@ -323,12 +323,29 @@ body.playing .brand { display: none; }
   background: none; border: none; opacity: .75;
 }
 #btn-undo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.snd-table { width: 100%; }
-.snd-table td { padding: 6px 4px; vertical-align: middle; }
-.snd-table select { width: 100%; }
-.snd-table .clips { display: flex; flex-wrap: wrap; gap: 6px; }
-.snd-table button { min-height: 40px; padding: 0 10px; }
-.snd-table button.rec { color: var(--danger); }
+button.rec { color: var(--danger); }
+.snd-clips li { display: flex; gap: 8px; align-items: center; }
+.snd-clips input { flex: 1; min-width: 0; }
+.snd-ev { border-top: 1px solid var(--line); padding: 8px 0; }
+.snd-ev summary { cursor: pointer; min-height: 40px; display: flex; gap: 8px; align-items: center; }
+.tl { margin: 8px 0; }
+.tl-row { display: grid; grid-template-columns: minmax(7rem, 11rem) 1fr 5.5rem 44px; gap: 8px; align-items: center; margin: 4px 0; }
+.tl-lane {
+  position: relative; height: 40px; border-radius: 8px; background: #11151c;
+  background-image: repeating-linear-gradient(90deg, transparent 0 calc(100% / 6 - 1px), var(--line) calc(100% / 6 - 1px) calc(100% / 6));
+}
+.tl-bar {
+  position: absolute; top: 4px; bottom: 4px; min-width: 6px; border-radius: 6px; background: var(--accent); color: #fff;
+  font-size: 12px; padding: 0 6px; display: flex; align-items: center; overflow: hidden; white-space: nowrap;
+  cursor: grab; touch-action: none; user-select: none;
+}
+.tl-bar.drag { cursor: grabbing; outline: 2px solid #fff; }
+.tl-head { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--warn); display: none; pointer-events: none; }
+.tl-ruler { height: 18px; background: none; }
+.tl-ruler span { position: absolute; font-size: 11px; color: var(--muted); transform: translateX(-50%); }
+.tl-ruler span:first-child { transform: none; }
+.tl-ruler span:last-child { transform: translateX(-100%); }
+.tl-row .del { min-height: 40px; padding: 0; }
 #cloud-saved { display: block; margin-bottom: 6px; word-break: break-all; }
 .pw { display: flex; gap: 6px; align-items: stretch; }
 .pw[hidden] { display: none; }
