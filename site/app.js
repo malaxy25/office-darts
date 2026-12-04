@@ -113,24 +113,22 @@
     const players = activePlayers();
     picked = picked.filter(id => players.some(p => p.id === id));
     $('#setup-empty').hidden = players.length > 0;
-    // Wer als Erstes gewählt ist, sieht bei allen anderen, wie viele Vernetzungspunkte ein Spiel bringt.
+    // Wer als Erstes gewählt ist, sieht, gegen wen ein Spiel diesen Monat einen Vernetzungspunkt bringt.
     const month = Darts.monthOf(new Date());
     const counts = Darts.pairCounts(rankedGames().filter(g => Darts.monthOf(g.date) === month));
     const me = picked[0];
     const bonus = id => Darts.meetPoints(counts[Darts.pairKey(me, id)] || 0);
-    const best = Math.max(0, ...players.filter(p => !picked.includes(p.id)).map(p => bonus(p.id)));
     $('#setup-players').innerHTML = players.map(p => {
       const i = picked.indexOf(p.id);
       let badge = '';
       if (me && i < 0) {
-        const b = bonus(p.id);
-        badge = `<span class="badge ${b === best ? 'best' : ''}">${b === best ? '★ ' : ''}+${b}</span>`;
+        if (bonus(p.id)) badge = '<span class="badge best">★</span>';
       }
       return `<button data-id="${esc(p.id)}" class="${i >= 0 ? 'on' : ''}">` +
         (i >= 0 ? `<span class="order">${i + 1}</span>` : '') + esc(p.name) + badge + '</button>';
     }).join('');
     $('#setup-hint').textContent = me
-      ? `+Punkte: was ein Spiel ${playerName(me)} in der Rangliste «Vernetzung» bringt. ★ = am meisten.`
+      ? `★ = diesen Monat noch nicht gegen ${playerName(me)} gespielt: gibt einen Punkt in «Vernetzung».`
       : 'Spielende in Wurfreihenfolge antippen (2–4).';
     $('#setup-start').disabled = picked.length < 2;
     const days = backupDue();
@@ -940,11 +938,11 @@
           `<td class="num">${x.q} %</td></tr>`).join('')
       : '<tr><td class="hint">Noch keine Spiele.</td></tr>';
 
-    // Vernetzung: das Gedächtnis «wie oft schon gegeneinander» beginnt jeden Kalendermonat neu.
+    // Vernetzung: 1 Punkt pro Gegenüber und Kalendermonat, die Anzahl Spiele zählt nicht.
     const net = Darts.networkPoints(games);
     const netRows = players.filter(p => net.points[p.id])
       .map(p => ({ p, pts: net.points[p.id], opp: net.opponents[p.id].size }))
-      .sort((a, b) => b.pts - a.pts);
+      .sort((a, b) => b.pts - a.pts || b.opp - a.opp);
     $('#table-net').innerHTML = netRows.length
       ? '<tr><th>#</th><th>Name</th><th class="num">Punkte</th><th class="num">Gegenüber</th></tr>' +
         netRows.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.p.name)}</td><td class="num">${x.pts}</td>` +

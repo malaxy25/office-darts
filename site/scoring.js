@@ -184,9 +184,10 @@
     return a < b ? a + '|' + b : b + '|' + a;
   }
 
-  // Punkte für ein Spiel gegen jemanden, mit dem man schon `before` Mal gespielt hat.
+  // Punkte für ein Spiel gegen jemanden, mit dem man im Monat schon `before` Mal gespielt hat: nur die erste
+  // Begegnung zählt. Weitere Spiele bringen nichts – die Rangliste soll nicht verraten, wer viel spielt (Andrea 4.12.2026).
   function meetPoints(before) {
-    return before === 0 ? 10 : Math.max(1, Math.floor(10 / (1 + before)));
+    return before === 0 ? 1 : 0;
   }
 
   // Zeitraum eines Datums als Zahl (Ortszeit): 'year' → 2026, 'quarter' → Jahr * 4 + 0…3,
@@ -228,8 +229,8 @@
     return counts;
   }
 
-  // Die Punkte eines Spiels hängen davon ab, wie oft das Paar im selben Kalendermonat schon gespielt
-  // hat – jeden Monat gibt die erste Begegnung wieder 10. Summiert wird über alle games.
+  // 1 Punkt pro Person und Monat, gegen die man in diesem Kalendermonat mindestens einmal gespielt hat.
+  // Summiert wird über alle games (Jahr: höchstens 12 pro Paar).
   function networkPoints(games) {
     const counts = {}, points = {}, opponents = {};
     for (const g of games) {
