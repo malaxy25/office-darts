@@ -68,7 +68,7 @@
     if (view === 'tourney') renderTourney();
     if (view === 'ranking') renderRanking();
     if (view === 'players') renderPlayers();
-    if (view === 'settings') renderSettings();
+    if (view === 'settings') { renderSettings(); renderRecent(); }
     fitTabs();
   }
   $$('.tabs button[data-view]').forEach(b => b.addEventListener('click', () => {
@@ -928,17 +928,16 @@
     const players = activePlayers();
     renderHonors(sorted);
     renderTourneyHistory();
-    renderRecent();
 
     const elo = Darts.eloRatings(games);
     const eloRows = players.filter(p => elo.played[p.id])
-      .map(p => ({ p, r: elo.rating[p.id], w: elo.won[p.id] || 0 }))
+      .map(p => ({ p, r: elo.rating[p.id], q: Math.round(100 * (elo.won[p.id] || 0) / elo.played[p.id]) }))
       .sort((a, b) => b.r - a.r);
     $('#table-elo').innerHTML = eloRows.length
-      // Ohne Spalte «Spiele»: die Anzahl liesse sich als «spielt statt arbeitet» lesen (Andrea 4.12.2026).
-      ? '<tr><th>#</th><th>Name</th><th class="num">Elo</th><th class="num">Siege</th></tr>' +
+      // Keine Anzahl Spiele oder Siege: liesse sich als «spielt statt arbeitet» lesen (Andrea 4.12.2026).
+      ? '<tr><th>#</th><th>Name</th><th class="num">Elo</th><th class="num">Siegquote</th></tr>' +
         eloRows.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.p.name)}</td><td class="num">${Math.round(x.r)}</td>` +
-          `<td class="num">${x.w}</td></tr>`).join('')
+          `<td class="num">${x.q} %</td></tr>`).join('')
       : '<tr><td class="hint">Noch keine Spiele.</td></tr>';
 
     // Vernetzung: das Gedächtnis «wie oft schon gegeneinander» beginnt jeden Kalendermonat neu.
@@ -1089,7 +1088,6 @@
   function lockAdmin() {
     adminUntil = 0;
     if (!$('#view-settings').hidden) show('play');
-    if (!$('#view-ranking').hidden) renderRecent();
   }
   // Abgelaufen, während die Einstellungen offen sind: zurück zum Spiel.
   setInterval(() => { if (!isAdmin() && !$('#view-settings').hidden) lockAdmin(); }, 10000);
@@ -1101,7 +1099,7 @@
   })));
   $('#btn-lock').addEventListener('click', lockAdmin);
 
-  // ---- Letzte Spiele (Rangliste): auffällige erkennen, falsche annullieren ----
+  // ---- Letzte Spiele (Admin-Tab): auffällige erkennen, falsche annullieren ----
 
   const RECENT = 15;
   function renderRecent() {
@@ -1128,7 +1126,7 @@
       if (!g) return;
       if (g.annulled) delete g.annulled; else g.annulled = true;
       saveDb();
-      renderRanking();
+      renderRecent();
     });
   });
 
