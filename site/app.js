@@ -1793,6 +1793,21 @@
     bar.addEventListener('pointercancel', up);
   });
 
+  // ---- Easter Egg: 5 × schnell auf den Titel → «Papierflieger-Jagd» (egg.js) ----
+  let brandTaps = [];
+  $('#brand').addEventListener('click', () => {
+    const now = Date.now();
+    brandTaps = brandTaps.filter(t => now - t < 2500).concat(now);
+    if (brandTaps.length < 5) return;
+    brandTaps = [];
+    Egg.open({
+      players: () => activePlayers().map(p => ({ id: p.id, name: p.name })),
+      name: playerName,
+      best: () => (db.settings && db.settings.egg) || null,
+      save: best => { if (!db.settings) db.settings = {}; db.settings.egg = best; saveDb(); },
+    });
+  });
+
   // ---- Aufnahmen abgleichen (Neon-Tabelle darts_sound) ----
 
   function toBase64(blob) {
