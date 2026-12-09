@@ -36,7 +36,9 @@
   // entfernte einen Grabstein an – so kann der Abgleich mit der Datenbank die Stände mehrerer Geräte zusammenführen.
   let shadow = Darts.snapshot(db);
   const saveDb = () => { shadow = Darts.stamp(db, shadow, Date.now()); save(KEY, db); cloudChanged(); };
-  const saveGame = () => save(KEY_GAME, game);
+  let wakeLock = null, wakeIdle = null, wakeAsking = false;   // Bildschirm wach halten, siehe unten
+  const WAKE_IDLE_MS = 10 * 60 * 1000;
+  const saveGame = () => { save(KEY_GAME, game); keepAwake(); };
 
   // Einstellungen liegen in db und kommen so mit in die Sicherung.
   const DEFAULTS = {
@@ -2026,21 +2028,36 @@
   }
 
   // ---- Bildschirm wach halten ----
-  // Das Tablet hängt an der Scheibe; der Bildschirm soll nicht ausgehen.
+  // Nur während eines Spiels: Das Tablet hängt an der Scheibe, zwischen den Würfen soll der Bildschirm nicht ausgehen.
+  // Ohne Spiel (oder 10 Minuten ohne Tippen, z. B. ein vergessenes Spiel) darf er wie gewohnt schlafen.
   // Android/Chrome gibt die Sperre frei, sobald die Seite verdeckt ist – daher neu anfordern.
 
-  let wakeLock = null;
+  function releaseWake() {
+    clearTimeout(wakeIdle);
+    wakeIdle = null;
+    if (wakeLock) wakeLock.release().catch(() => {});
+    wakeLock = null;
+  }
   async function keepAwake() {
-    if (!('wakeLock' in navigator) || wakeLock || document.visibilityState !== 'visible') return;
+    if (!game) { releaseWake(); return; }
+    clearTimeout(wakeIdle);
+    wakeIdle = setTimeout(releaseWake, WAKE_IDLE_MS);
+    if (!('wakeLock' in navigator) || wakeLock || wakeAsking || document.visibilityState !== 'visible') return;
+    wakeAsking = true;
     try {
-      wakeLock = await navigator.wakeLock.request('screen');
-      wakeLock.addEventListener('release', () => { wakeLock = null; });
+      const lock = await navigator.wakeLock.request('screen');
+      if (!game || !wakeIdle) { lock.release().catch(() => {}); return; }
+      wakeLock = lock;
+      lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
     } catch (err) {
       wakeLock = null;
+    } finally {
+      wakeAsking = false;
     }
   }
-  document.addEventListener('visibilitychange', keepAwake);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
   document.addEventListener('click', keepAwake);
+  keepAwake();
 
   // ---- Version (aus dem neuesten GitHub-Release, offline der letzte bekannte Stand) ----
 

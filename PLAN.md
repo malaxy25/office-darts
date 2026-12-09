@@ -28,7 +28,7 @@ von selbst – kein Login, keine Bestätigung nötig (das Gegenüber steht ja da
 - Ranglisten «Können» (Elo) und «Vernetzung» – Standard «Gesamt», Filter nach Jahr, Quartal oder Monat –,
   Ehrentafel mit den Besten jedes abgeschlossenen Zeitraums, «Mit wem noch nie?».
 - Einstellungen: Sicherung (mit Erinnerung nach 14 Tagen), vorgewähltes Spiel, Name, Banner, Neu beginnen.
-- Bildschirm bleibt an, solange die App offen ist (Wake Lock).
+- Bildschirm bleibt während eines Spiels an (Wake Lock; nach 10 Minuten ohne Tippen frei).
 - Daten bleiben im Browser des Tablets (localStorage). Sicherung als JSON herunterladen/laden.
 - Speicher: «Dauerhaft speichern» (Browser räumt nicht von selbst auf) und optional Neon – nach jeder
   Änderung wird der ganze Stand angehängt (Benutzer `darts_tablet` darf nur anhängen und lesen, die
