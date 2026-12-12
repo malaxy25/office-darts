@@ -26,3 +26,6 @@ Die Phasen und Ideen stehen in `PLAN.md`; hier nur, was konkret ansteht.
 - Ranglisten aus Neon auch am Handy anzeigen (`PLAN.md`, «Später möglich»)
 - Turnier am echten Tablet testen (Plan bei vielen Personen, Hochformat)
 - Ideen Turnier: «Best of 3» für den Final
+- Idee (12.12.2026): «Mit wem noch nie?» wird mit vielen Personen zu gross (Paare wachsen quadratisch) →
+  nach Person gruppieren: je Person eine Zeile mit den Gegenübern, gegen die sie noch nie gespielt hat
+  (sortiert nach Anzahl offener Gegenüber, evtl. zugeklappt oder nur ausgewählte Person). Erst besprechen.
