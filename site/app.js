@@ -995,15 +995,46 @@
           `<td class="num">${x.opp}</td></tr>`).join('')
       : '<tr><td class="hint">Noch keine Spiele.</td></tr>';
 
-    const all = Darts.pairCounts(sorted);
-    const never = [];
-    for (let i = 0; i < players.length; i++) for (let j = i + 1; j < players.length; j++) {
-      if (!all[Darts.pairKey(players[i].id, players[j].id)]) never.push(`${esc(players[i].name)} – ${esc(players[j].name)}`);
-    }
-    $('#never').innerHTML = never.length
-      ? never.slice(0, 30).map(s => `<span>${s}</span>`).join('')
-      : '<p class="hint">Alle haben schon gegeneinander gespielt. 🎉</p>';
+    renderNever(players, Darts.pairCounts(sorted));
   }
+
+  // «Mit wem noch nie?»: Raster der Personen mit offenen Gegenübern; antippen zeigt sie, Gegenüber antippen wählt beide.
+  let neverOf = null;
+  let neverMap = {};
+  function renderNever(players, all) {
+    neverMap = {};
+    players.forEach(p => {
+      const open = players.filter(q => q.id !== p.id && !all[Darts.pairKey(p.id, q.id)]);
+      if (open.length) neverMap[p.id] = open;
+    });
+    if (!neverMap[neverOf]) neverOf = null;
+    const list = players.filter(p => neverMap[p.id]);
+    $('#never').innerHTML = list.length
+      ? list.map(p => `<button data-id="${esc(p.id)}" class="${p.id === neverOf ? 'on' : ''}">${esc(p.name)}` +
+          `<span class="badge">${neverMap[p.id].length}</span></button>`).join('')
+      : '<p class="hint">Alle haben schon gegeneinander gespielt. 🎉</p>';
+    $('#never-open').hidden = !neverOf;
+    if (!neverOf) return;
+    $('#never-title').textContent = `${playerName(neverOf)} hat noch nie gespielt gegen:` +
+      (game ? ' (Auswahl geht nach dem laufenden Spiel)' : '');
+    $('#never-opp').innerHTML = neverMap[neverOf]
+      .map(q => `<button data-id="${esc(q.id)}"${game ? ' disabled' : ''}>${esc(q.name)}</button>`).join('');
+  }
+
+  $('#never').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    neverOf = neverOf === b.dataset.id ? null : b.dataset.id;
+    renderRanking();
+  });
+
+  $('#never-opp').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b || game || !neverOf) return;
+    picked = [neverOf, b.dataset.id];
+    neverOf = null;
+    show('play');
+  });
 
   // Zweimal tippen zum Löschen – kein Popup, das auf dem Tablet hängen bleibt.
   function twoTap(button, action) {

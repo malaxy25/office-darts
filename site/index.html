@@ -210,8 +210,13 @@
     </section>
     <section class="card">
       <h2>Mit wem noch nie?</h2>
-      <p class="hint">Paare, die noch nie gegeneinander gespielt haben.</p>
-      <div id="never" class="chips static"></div>
+      <p class="hint">Zahl = Personen, gegen die jemand noch nie gespielt hat. Person antippen, dann ein Gegenüber
+        antippen: beide sind fürs nächste Spiel gewählt.</p>
+      <div id="never" class="chips"></div>
+      <div id="never-open" hidden>
+        <p id="never-title" class="hint"></p>
+        <div id="never-opp" class="chips"></div>
+      </div>
     </section>
   </main>
 
