@@ -25,6 +25,6 @@ Die Phasen und Ideen stehen in `PLAN.md`; hier nur, was konkret ansteht.
   nach max. 1 Minute auf dem anderen da?). Grenze: Turnier nur auf einem Gerät spielen.
 - Ranglisten aus Neon auch am Handy anzeigen (`PLAN.md`, «Später möglich»)
 - Turnier am echten Tablet testen (Plan bei vielen Personen, Hochformat)
-- Ideen Turnier: «Best of 3» für den Final
+- Ideen Turnier: «Best of 3» für den Final; kürzere Platzierungsspiele (z. B. 301 statt 501), beim Start wählbar
 - «Mit wem noch nie?» als Raster (12.12.2026, lokal committet, nicht gepusht): Person antippen → Gegenüber ohne
   Spiel, Gegenüber antippen → beide im neuen Spiel gewählt. [ ] Am Tablet prüfen, dann pushen.

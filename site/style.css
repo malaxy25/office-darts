@@ -288,6 +288,13 @@ body.playing .brand { display: none; }
 .match.open .mnote { color: var(--accent); }
 .match.selected { box-shadow: 0 0 0 2px var(--accent); }
 .match.running { border-color: var(--warn); }
+.match.next { background: rgba(47, 179, 107, .18); }
+.match.next .mnote { font-weight: 700; }
+.tr-places { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: -6px 0 16px; color: var(--muted); }
+.tr-places b { color: var(--text); }
+.tr-side { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line); }
+.tr-side > h3 { margin: 0 0 4px; }
+.tr-side .bracket { margin-top: 12px; }
 .match.running .mnote { color: var(--warn); font-weight: 700; }
 .match.bye, .match.empty { background: none; border-style: dashed; border-color: var(--muted); }
 .match.empty .side { color: var(--muted); }

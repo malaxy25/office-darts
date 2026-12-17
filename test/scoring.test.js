@@ -212,6 +212,57 @@ assert.strictEqual(m2.winner, null);
 assert.throws(() => D.tourneyResult(tu, m1.id, m1.b, rnd));   // schon entschieden
 assert.deepStrictEqual(D.tourneyAhead(tu), [2]);
 
+// Platzierungsspiele: alles durchspielen, Hauptstrang zuerst – jeder Platz wird genau einmal vergeben.
+const allMatches = t => [t.rounds].concat((t.side || []).map(s => s.rounds))
+  .reduce((a, rs) => a.concat(...rs.map(r => r.matches)), []);
+assert.strictEqual(D.tourneyGamesAll(6), 7);
+assert.strictEqual(D.tourneyGamesAll(8), 12);
+assert.strictEqual(D.tourneyGamesAll(10), 15);
+for (let n = 2; n <= 20; n++) {
+  for (let seed = 1; seed <= 10; seed++) {
+    const rnd = seeded(seed);
+    const t = D.tourneyStart({}, names(n), rnd);
+    let guard = 0, open;
+    while ((open = allMatches(t).filter(m => !m.winner)).length && guard++ < 500) {
+      const m = open.find(x => !/^p/.test(x.id)) || open[0];
+      D.tourneyResult(t, m.id, m.a < m.b ? m.a : m.b, rnd);
+    }
+    assert.ok(t.done);
+    assert.strictEqual(allMatches(t).length, D.tourneyGamesAll(n), `n=${n}`);
+    const places = D.tourneyPlaces(t);
+    assert.deepStrictEqual(places.map(p => [p.from, p.to]), names(n).map((_, i) => [i + 1, i + 1]), `n=${n} seed=${seed}`);
+    assert.deepStrictEqual(places.map(p => p.ids[0]).sort(), names(n));
+    assert.strictEqual(places[0].ids[0], 'p00');
+    assert.deepStrictEqual(D.tourneyPodium(t), places.slice(0, D.tourneyPodium(t).length).map(p => p.ids[0]));
+    assert.strictEqual(new Set(allMatches(t).map(m => m.id)).size, allMatches(t).length);
+  }
+}
+
+// Nur Hauptstrang gespielt: Wer früh verloren hat, teilt sich den Bereich.
+const t6 = playOut(names(6), 2);
+assert.deepStrictEqual(D.tourneyPlaces(t6).map(p => [p.from, p.to]), [[1, 1], [2, 2], [3, 3], [4, 6]]);
+assert.strictEqual(t6.side.length, 1);
+assert.strictEqual(t6.side[0].place, 4);
+// Altes Turnier ohne Platzierungsspiele
+delete t6.side;
+assert.deepStrictEqual(D.tourneyPlaces(t6).map(p => [p.from, p.to]), [[1, 1], [2, 2], [3, 3], [4, 6]]);
+
+// Rückgängig im Hauptstrang nimmt die daraus entstandenen Platzierungsspiele mit, im Nebenstrang nur dessen Folgen.
+const r8 = seeded(5);
+const t8 = D.tourneyStart({}, names(8), r8);
+t8.rounds[0].matches.forEach(m => D.tourneyResult(t8, m.id, m.a, r8));
+assert.strictEqual(t8.side.length, 1);
+const s5 = t8.side[0];
+assert.strictEqual(s5.place, 5);
+s5.rounds[0].matches.forEach(m => D.tourneyResult(t8, m.id, m.a, r8));
+assert.deepStrictEqual(t8.side.map(s => s.place), [5, 7]);
+D.tourneyUndo(t8, s5.rounds[0].matches[1].id);
+assert.deepStrictEqual(t8.side.map(s => s.place), [5]);
+assert.strictEqual(s5.rounds.length, 1);
+D.tourneyUndo(t8, t8.rounds[0].matches[3].id);
+assert.strictEqual(t8.side.length, 0);
+assert.strictEqual(t8.rounds.length, 1);
+
 console.log('Turnier-Tests bestanden.');
 
 // ---- Geladene Daten prüfen ----
@@ -230,6 +281,16 @@ const tv = D.tourneyStart({ id: 't1', name: 'Test', date: '2026-11-24T10:00:00.0
   ['abc1', 'abc2', 'abc3'], seeded(3));
 vt.tournaments.push(tv);
 assert.ok(D.cleanData(vt));
+// Mit Platzierungsspielen
+const tw = D.tourneyStart({ id: 't2', name: 'Test', date: '2026-11-24T10:00:00.000Z', mode: 'x01', start: 301 },
+  ['abc1', 'abc2', 'abc3', 'abc4', 'abc5', 'abc6'], seeded(4));
+vt.players.push({ id: 'abc4', name: 'Dora' }, { id: 'abc5', name: 'Eli' }, { id: 'abc6', name: 'Fay' });
+tw.rounds[0].matches.forEach(m => D.tourneyResult(tw, m.id, m.a, seeded(4)));
+vt.tournaments.push(tw);
+assert.ok(tw.side.length);
+assert.ok(D.cleanData(vt));
+tw.side[0].place = 'x';
+assert.throws(() => D.cleanData(vt), /ungültig/);
 
 const broken = change => { const d = valid(); change(d); return () => D.cleanData(d); };
 assert.throws(broken(d => { d.players[0].id = '"><img src=x onerror=alert(1)>'; }), /ungültig/);   // XSS über die ID

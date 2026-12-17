@@ -126,8 +126,9 @@
   <main id="view-tourney" class="view" hidden>
     <section id="tourney-setup" class="card">
       <h2>Neues Turnier</h2>
-      <p class="hint">K.-o.: Wer verliert, scheidet aus. Jede Runde wird neu ausgelost. Bei ungerader Zahl hat jemand
-        ein Freilos – niemand zweimal, solange es geht. Am Schluss: kleiner Final um Platz 3 und Final.</p>
+      <p class="hint">K.-o.: Wer verliert, scheidet aus dem Hauptstrang aus und kann freiwillig in Platzierungsspielen
+        um die hinteren Plätze weiterspielen. Jede Runde wird neu ausgelost. Bei ungerader Zahl hat jemand ein Freilos –
+        niemand zweimal, solange es geht. Am Schluss: kleiner Final um Platz 3 und Final.</p>
       <p id="ts-hint" class="hint"></p>
       <div id="ts-players" class="chips"></div>
       <div class="row">
@@ -159,8 +160,10 @@
       <p id="tr-info" class="hint"></p>
       <p id="tr-status" class="tr-status"></p>
       <div id="tr-podium" class="podium" hidden></div>
+      <p id="tr-places" class="tr-places" hidden></p>
       <div id="tr-action" class="tr-action" hidden></div>
       <div id="tr-bracket" class="bracket"></div>
+      <div id="tr-side" class="tr-side" hidden></div>
       <div class="row buttons">
         <button id="tr-back" hidden>Zurück</button>
         <button id="tr-new" class="primary" hidden>Neues Turnier</button>
@@ -477,6 +480,10 @@
         <li><b>Wer beginnt,</b> wird bei jedem Spiel ausgelost.</li>
         <li><b>Am Schluss:</b> Die beiden aus dem Halbfinal, die verloren haben, spielen den kleinen Final um
           Platz 3, die beiden anderen den Final.</li>
+        <li><b>Platzierungsspiele:</b> Wer verliert, spielt mit den anderen aus derselben Runde um die Plätze
+          dahinter weiter (z. B. um Platz 4–6), nach denselben Regeln. Freiwillig: Vorgeschlagen wird immer das nächste
+          Spiel im Hauptstrang, jedes offene Platzierungsspiel lässt sich aber jederzeit antippen. Das Turnier ist mit dem
+          Final beendet; wer nicht um seinen Platz gespielt hat, teilt ihn (z. B. 4.–6.).</li>
         <li><b>Kampflos:</b> Kann jemand nicht antreten, kommt das Gegenüber kampflos weiter.</li>
         <li>Turnierspiele zählen nur für die Ranglisten, wenn das beim Start so gewählt wurde.</li>
       </ul>

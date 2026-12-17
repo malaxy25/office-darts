@@ -557,7 +557,8 @@
     saveDb();
     game = null;
     saveGame();
-    $('#win-title').textContent = tour && tour.done
+    const champion = tour && tour.done && (Darts.findMatch(tour, g.tournament.match) || {}).kind === 'final';
+    $('#win-title').textContent = champion
       ? `${playerName(winner)} gewinnt das Turnier! 🏆`
       : `${playerName(winner)} gewinnt!`;
     $('#win-text').textContent = `${g.thrown[i]} Pfeile` +
@@ -689,7 +690,8 @@
     $('#ts-hint').textContent = n < 3
       ? 'Wer macht mit? Antippen (mindestens 3).'
       : `${n} dabei · Start im ${Darts.roundName(n)}: ${Math.floor(n / 2)} Spiele` +
-        (n % 2 ? ' und 1 Freilos' : '') + ` · insgesamt ${Darts.tourneyGames(n)} Spiele`;
+        (n % 2 ? ' und 1 Freilos' : '') + ` · insgesamt ${Darts.tourneyGames(n)} Spiele` +
+        (Darts.tourneyGamesAll(n) > Darts.tourneyGames(n) ? `, mit allen Platzierungsspielen ${Darts.tourneyGamesAll(n)}` : '');
     $('#ts-name').placeholder = defaultTourneyName();
     $('#ts-out-label').hidden = !!MODE_NAMES[$('#ts-mode').value];
     $('#ts-start').disabled = n < 3;
@@ -737,13 +739,21 @@
     return `<div class="side ${cls}"><span class="who">${esc(playerName(id))}</span><span class="sc">${sc}</span></div>`;
   }
 
-  function matchHtml(t, m, live) {
+  // Vorschlag fürs nächste Spiel: das nächste offene im Hauptstrang. Platzierungsspiele sind freiwillig.
+  function nextMatch(t) {
+    if (t.done) return null;
+    const run = runningMatch(t);
+    return t.rounds[t.rounds.length - 1].matches.find(m => !m.winner && m.id !== run) || null;
+  }
+
+  function matchHtml(t, m, live, next) {
     const open = live && !m.winner;
     const running = runningMatch(t) === m.id;
-    const cls = ['match', m.winner ? 'done' : open ? 'open' : '', running ? 'running' : '',
+    const isNext = open && !running && next && next.id === m.id;
+    const cls = ['match', m.winner ? 'done' : open ? 'open' : '', running ? 'running' : '', isNext ? 'next' : '',
       m.id === tSelected ? 'selected' : ''].join(' ');
     const label = m.kind === 'third' ? 'Platz 3' : m.kind === 'final' ? 'Final' : '';
-    const note = running ? 'läuft' : m.walkover ? 'kampflos' : open ? 'antippen' : '';
+    const note = running ? 'läuft' : m.walkover ? 'kampflos' : isNext ? 'als Nächstes' : open ? 'antippen' : '';
     const inner = (label ? `<div class="mlabel">${label}</div>` : '') + sideHtml(m, m.a) + sideHtml(m, m.b) +
       (note ? `<div class="mnote">${note}</div>` : '');
     return open
@@ -753,6 +763,31 @@
 
   const emptyMatch = label => `<div class="match empty">${label ? `<div class="mlabel">${label}</div>` : ''}` +
     '<div class="side">?</div><div class="side">?</div></div>';
+  const emptyRound = size => {
+    let ms = '';
+    for (let k = 0; k < Math.floor(size / 2); k++) ms += emptyMatch('');
+    if (size % 2) ms += '<div class="match empty bye"><div class="side"><span class="who">?</span><span class="sc">Freilos</span></div></div>';
+    return ms;
+  };
+  const byeHtml = r => (r.bye ? `<div class="match bye"><div class="side win"><span class="who">${esc(playerName(r.bye))}</span>` +
+    '<span class="sc">Freilos</span></div></div>' : '');
+  const placeRange = (p, size) => (size === 2 ? `um Platz ${p}` : `um Platz ${p}–${p + size - 1}`);
+  const placeText = p => (p.from === p.to ? `${p.from}.` : `${p.from}.–${p.to}.`);
+  const sideGroups = t => (t.side || []).slice().sort((x, y) => x.place - y.place);
+  const sideOpen = t => sideGroups(t).reduce((n, s) => n + s.rounds[s.rounds.length - 1].matches.filter(m => !m.winner).length, 0);
+
+  // Eine Gruppe Platzierungsspiele als eigene Zeile: ausgeloste Runden, danach die offenen als Platzhalter.
+  function groupHtml(t, s) {
+    let html = s.rounds.map((r, i) => {
+      const live = i === s.rounds.length - 1;
+      return `<div class="round ${live && !r.matches.every(m => m.winner) ? 'live' : ''}"><h3>${placeRange(s.place, r.size)}</h3>` +
+        '<div class="matches">' + r.matches.map(m => matchHtml(t, m, live, null)).join('') + byeHtml(r) + '</div></div>';
+    }).join('');
+    Darts.tourneyAhead(t, s).forEach(size => {
+      html += `<div class="round ahead"><h3>${placeRange(s.place, size)}</h3><div class="matches">${emptyRound(size)}</div></div>`;
+    });
+    return `<div class="bracket">${html}</div>`;
+  }
 
   function renderBracket(t) {
     const last = t.rounds[t.rounds.length - 1];
@@ -762,59 +797,70 @@
       (t.ranked ? 'zählt für die Ranglisten' : 'zählt nicht für die Ranglisten');
 
     // Wo wir stehen
-    const all = t.rounds.reduce((a, r) => a.concat(r.matches), []);
-    const played = all.filter(m => m.winner).length;
+    const mainPlayed = t.rounds.reduce((n, r) => n + r.matches.filter(m => m.winner).length, 0);
+    const sidePlayed = sideGroups(t).reduce((n, s) => n + s.rounds.reduce((k, r) => k + r.matches.filter(m => m.winner).length, 0), 0);
     const total = Darts.tourneyGames(t.players.length);
+    const openSide = sideOpen(t);
+    const sideNote = openSide ? ` · ${openSide} ${openSide === 1 ? 'Platzierungsspiel' : 'Platzierungsspiele'} offen` : '';
     const runId = runningMatch(t);
     const run = runId && Darts.findMatch(t, runId);
     let status;
-    if (t.done) status = `Beendet · ${total} Spiele`;
+    if (t.done) status = `Beendet · ${mainPlayed + sidePlayed} Spiele` + sideNote;
     else {
       const open = last.matches.filter(m => !m.winner).length;
       status = `Jetzt: ${Darts.roundName(last.size)} · noch ${open} ${open === 1 ? 'Spiel' : 'Spiele'} in dieser Runde · ` +
-        `${played} von ${total} gespielt` +
+        `${mainPlayed} von ${total} gespielt` + sideNote +
         (run ? ` · läuft: ${playerName(run.a)} – ${playerName(run.b)}` : ' · offenes Spiel antippen');
     }
     $('#tr-status').textContent = status;
-    $('#tr-status').style.setProperty('--done', Math.round(played / total * 100) + '%');
+    $('#tr-status').style.setProperty('--done', Math.round(mainPlayed / total * 100) + '%');
 
     $('#tr-podium').hidden = !podium;
     if (podium) {
       $('#tr-podium').innerHTML = podium.map((id, i) =>
         `<div class="p${i + 1}"><span>${['🏆 1.', '🥈 2.', '🥉 3.', '4.'][i]}</span><b>${esc(playerName(id))}</b></div>`).join('');
     }
+    // Plätze hinter dem Podest; wer (noch) nicht um seinen Platz gespielt hat, teilt ihn.
+    const rest = podium ? Darts.tourneyPlaces(t).filter(p => p.from > podium.length) : [];
+    $('#tr-places').hidden = !rest.length;
+    $('#tr-places').innerHTML = rest.map(p =>
+      `<span><b>${placeText(p)}</b> ${p.ids.map(id => esc(playerName(id))).join(', ')}</span>`).join('');
 
     // Plan: ausgeloste Runden, danach die noch offenen als Platzhalter
+    const next = nextMatch(t);
     let html = t.rounds.map((r, i) => {
       const live = !t.done && i === t.rounds.length - 1;
       const name = r.matches.length > 1 && r.size === 2 ? 'Finals' : Darts.roundName(r.size);
       return `<div class="round ${live ? 'live' : ''}"><h3>${name}` +
         (live ? '<span class="now">jetzt</span>' : '') + '</h3><div class="matches">' +
-        r.matches.map(m => matchHtml(t, m, live)).join('') +
-        (r.bye ? `<div class="match bye"><div class="side win"><span class="who">${esc(playerName(r.bye))}</span>` +
-          '<span class="sc">Freilos</span></div></div>' : '') +
-        '</div></div>';
+        r.matches.map(m => matchHtml(t, m, live, next)).join('') + byeHtml(r) + '</div></div>';
     }).join('');
     let prev = last.size;
     Darts.tourneyAhead(t).forEach(size => {
-      let ms = '';
-      if (size === 2) ms = (prev === 4 ? emptyMatch('Platz 3') : '') + emptyMatch('Final');
-      else {
-        for (let k = 0; k < Math.floor(size / 2); k++) ms += emptyMatch('');
-        if (size % 2) ms += '<div class="match empty bye"><div class="side"><span class="who">?</span><span class="sc">Freilos</span></div></div>';
-      }
+      const ms = size === 2 ? (prev === 4 ? emptyMatch('Platz 3') : '') + emptyMatch('Final') : emptyRound(size);
       html += `<div class="round ahead"><h3>${size === 2 && prev === 4 ? 'Finals' : Darts.roundName(size)}</h3><div class="matches">${ms}</div></div>`;
       prev = size;
     });
     $('#tr-bracket').innerHTML = html;
 
+    const groups = sideGroups(t);
+    $('#tr-side').hidden = !groups.length;
+    $('#tr-side').innerHTML = groups.length
+      ? '<h3>Platzierungsspiele</h3><p class="hint">Freiwillig: Wer verloren hat, spielt hier um die hinteren Plätze. ' +
+        'Jedes offene Spiel lässt sich jederzeit antippen – oder liegen lassen und nur den Hauptstrang spielen.</p>' +
+        groups.map(s => groupHtml(t, s)).join('')
+      : '';
+
     // Angetipptes Spiel: starten oder kampflos
-    const m = tSelected && !t.done ? Darts.findMatch(t, tSelected) : null;
+    const m = tSelected ? Darts.findMatch(t, tSelected) : null;
     const act = $('#tr-action');
     act.hidden = !m || !!m.winner;
     if (!act.hidden) {
       const a = esc(playerName(m.a)), b = esc(playerName(m.b));
-      act.innerHTML = `<p><b>${a}</b> gegen <b>${b}</b> · ${esc(tourneyMode(t))} · wer beginnt, wird ausgelost</p>` +
+      const s = groups.find(x => x.rounds.some(r => r.matches.indexOf(m) >= 0));
+      const r = s && s.rounds.find(x => x.matches.indexOf(m) >= 0);
+      act.innerHTML = `<p><b>${a}</b> gegen <b>${b}</b>` + (s ? ` · ${placeRange(s.place, r.size)}` : '') +
+        ` · ${esc(tourneyMode(t))} · wer beginnt, wird ausgelost</p>` +
         (game
           ? '<p class="hint warn">Es läuft schon ein Spiel – zuerst beenden oder abbrechen.</p>' +
             '<div class="row buttons"><button id="tr-goto" class="primary">Zum laufenden Spiel</button></div>'

@@ -37,7 +37,11 @@ von selbst – kein Login, keine Bestätigung nötig (das Gegenüber steht ja da
 
 - **Turnier (K.-o.):** Teilnehmende aus der Liste wählen, Name, Spielart (Standard 301), Schalter «zählt für
   die Ranglisten» (Standard aus). Jede Runde neu ausgelost, bei ungerader Zahl ein Freilos (wer am wenigsten
-  hatte), Anwurf ausgelost, kleiner Final um Platz 3 und Final, kampflos weiter möglich. Plan als Spalten
+  hatte), Anwurf ausgelost, kleiner Final um Platz 3 und Final, kampflos weiter möglich. Platzierungsspiele
+  (17.12.2026, Feedback erstes Turnier: Ausgeschiedene konnten nichts mehr tun): Verlierende einer Runde spielen nach
+  denselben Regeln um die Plätze dahinter (`t.side`, Gruppen mit `place`/`src`). Freiwillig: vorgeschlagen wird das
+  nächste Spiel im Hauptstrang, jedes offene Spiel lässt sich antippen; beendet mit dem Final, nicht ausgespielte
+  Plätze werden geteilt (z. B. 4.–6.). Plan als Spalten
   pro Runde mit Resultaten (Rest und Ø bzw. Punkte), Podest am Schluss, Kacheln aller Turniere (Plan wieder ansehen), Turnierliste in der Rangliste.
 
 Später möglich: Ranglisten aus Neon auch am Handy anzeigen.

@@ -282,38 +282,57 @@
     return sizes;
   }
 
-  // Anzahl Spiele: alle ausser der Siegerin oder dem Sieger scheiden einmal aus, dazu der kleine Final.
+  // Anzahl Spiele im Hauptstrang: alle ausser der Siegerin oder dem Sieger scheiden einmal aus, dazu der kleine Final.
   function tourneyGames(n) {
     return n - 1 + (roundSizes(n).indexOf(4) >= 0 ? 1 : 0);
   }
 
+  // Anzahl Spiele, wenn auch alle Platzierungsspiele gespielt werden (jeder Platz wird ausgespielt).
+  function tourneyGamesAll(n) {
+    if (n < 2) return 0;
+    if (n === 2) return 1;
+    return Math.floor(n / 2) + tourneyGamesAll(Math.ceil(n / 2)) + tourneyGamesAll(Math.floor(n / 2));
+  }
+
+  // Platzierungsspiele: Wer verliert, spielt mit den anderen, die in derselben Runde verloren haben, um die Plätze
+  // dahinter weiter – nach denselben Regeln (auslosen, Freilos, wer verliert, spielt um die hinteren Plätze).
+  // Gruppe: { place, src: { place, round }, rounds }. place ist der beste noch mögliche Platz und eindeutig pro
+  // Turnier, src die Runde, aus der die Gruppe kommt. Der Hauptstrang (t.rounds) hat place 1; seine Halbfinal-
+  // Verlierenden spielen wie bisher den kleinen Final in der Finalrunde. Platzierungsspiele sind freiwillig: Das
+  // Turnier ist mit dem Final beendet, offene Platzierungsspiele kann man noch spielen oder liegen lassen.
+  const groups = t => [{ place: 1, main: true, rounds: t.rounds }].concat(t.side || []);
   const loserOf = m => (m.winner === m.a ? m.b : m.a);
   const roundDone = r => r.matches.every(m => m.winner);
   const advancing = r => r.matches.map(m => m.winner).concat(r.bye ? [r.bye] : []);
+  const participants = r => r.matches.reduce((a, m) => a.concat([m.a, m.b]), r.bye ? [r.bye] : []);
 
-  function drawRound(t, players, rnd) {
-    const ri = t.rounds.length;
+  function drawRound(t, g, players, rnd) {
+    const ri = g.rounds.length;
+    const pre = g.main ? '' : 'p' + g.place + '-';
     const round = { size: players.length, bye: null, matches: [] };
     if (players.length === 2) {
-      const prev = t.rounds[ri - 1];
-      if (prev && prev.size === 4) {
+      const prev = g.rounds[ri - 1];
+      if (g.main && prev && prev.size === 4) {
         const losers = prev.matches.map(loserOf);
         round.matches.push({ id: ri + '-third', kind: 'third', a: losers[0], b: losers[1], winner: null });
       }
-      round.matches.push({ id: ri + '-final', kind: 'final', a: players[0], b: players[1], winner: null });
+      const m = { id: pre + ri + '-final', a: players[0], b: players[1], winner: null };
+      if (g.main) m.kind = 'final';
+      round.matches.push(m);
     } else {
       let rest = shuffle(players, rnd);
       if (rest.length % 2) {
-        const byes = id => t.rounds.filter(r => r.bye === id).length;
+        const all = groups(t).reduce((a, x) => a.concat(x.rounds), []);
+        const byes = id => all.filter(r => r.bye === id).length;
         const min = Math.min.apply(null, rest.map(byes));
         round.bye = rest.filter(id => byes(id) === min)[0];   // rest ist schon gemischt → zufällig
         rest = rest.filter(id => id !== round.bye);
       }
       for (let i = 0; i < rest.length; i += 2) {
-        round.matches.push({ id: ri + '-' + i / 2, a: rest[i], b: rest[i + 1], winner: null });
+        round.matches.push({ id: pre + ri + '-' + i / 2, a: rest[i], b: rest[i + 1], winner: null });
       }
     }
-    t.rounds.push(round);
+    g.rounds.push(round);
   }
 
   function tourneyStart(t, players, rnd) {
@@ -321,37 +340,63 @@
     t.players = players.slice();
     t.rounds = [];
     t.done = false;
-    drawRound(t, t.players, rnd);
+    drawRound(t, groups(t)[0], t.players, rnd);
     return t;
   }
 
+  const groupOf = (t, id) => groups(t).find(g => g.rounds.some(r => r.matches.some(m => m.id === id)));
+
   function findMatch(t, id) {
-    for (const r of t.rounds) for (const m of r.matches) if (m.id === id) return m;
+    for (const g of groups(t)) for (const r of g.rounds) for (const m of r.matches) if (m.id === id) return m;
     return null;
   }
 
-  // Trägt den Sieg ein; ist die Runde damit fertig, wird die nächste ausgelost.
+  // Trägt den Sieg ein; ist die Runde damit fertig, wird die nächste ausgelost und die Verlierenden kommen in
+  // eine neue Gruppe Platzierungsspiele.
   function tourneyResult(t, matchId, winner, rnd) {
-    const m = findMatch(t, matchId);
+    const g = groupOf(t, matchId);
+    const m = g && findMatch(t, matchId);
     if (!m || m.winner || (winner !== m.a && winner !== m.b)) throw new Error('Spiel nicht offen');
     m.winner = winner;
-    const last = t.rounds[t.rounds.length - 1];
+    const ri = g.rounds.length - 1, last = g.rounds[ri];
     if (roundDone(last)) {
-      if (last.size === 2) t.done = true;
-      else drawRound(t, advancing(last), rnd);
+      if (last.size === 2) {
+        if (g.main) t.done = true;
+      } else {
+        const up = advancing(last);
+        drawRound(t, g, up, rnd);
+        const losers = last.matches.map(loserOf);
+        if (losers.length >= 2 && !(g.main && last.size === 4)) {
+          const s = { place: g.place + up.length, src: { place: g.place, round: ri }, rounds: [] };
+          (t.side || (t.side = [])).push(s);
+          drawRound(t, s, losers, rnd);
+        }
+      }
     }
     return m;
   }
 
-  // Nimmt einen Sieg zurück (falsch erfasst). Danach ausgeloste Runden fallen weg.
+  // Nimmt einen Sieg zurück (falsch erfasst). Danach ausgeloste Runden fallen weg, ebenso die Platzierungsspiele,
+  // die aus dieser oder einer späteren Runde entstanden sind (samt ihren Folgegruppen).
   function tourneyUndo(t, matchId) {
-    const ri = t.rounds.findIndex(r => r.matches.some(m => m.id === matchId));
-    if (ri < 0) return;
-    t.rounds.length = ri + 1;
+    const g = groupOf(t, matchId);
+    if (!g) return;
+    const ri = g.rounds.findIndex(r => r.matches.some(m => m.id === matchId));
+    g.rounds.length = ri + 1;
+    const drop = new Set();
+    let more = true;
+    while (more) {
+      more = false;
+      (t.side || []).forEach(s => {
+        if (drop.has(s.place)) return;
+        if ((s.src.place === g.place && s.src.round >= ri) || drop.has(s.src.place)) { drop.add(s.place); more = true; }
+      });
+    }
+    if (t.side) t.side = t.side.filter(s => !drop.has(s.place));
     const m = findMatch(t, matchId);
     Object.keys(m).forEach(k => { if (['id', 'kind', 'a', 'b'].indexOf(k) < 0) delete m[k]; });
     m.winner = null;
-    t.done = false;
+    if (g.main) t.done = false;
   }
 
   // Rangfolge am Schluss: [1., 2., 3., 4.] – Platz 4 nur mit kleinem Final. Vorher null.
@@ -369,10 +414,39 @@
     return podium;
   }
 
-  // Runden, die noch nicht ausgelost sind (nur ihre Grösse).
-  function tourneyAhead(t) {
-    if (t.done) return [];
-    return roundSizes(t.rounds[t.rounds.length - 1].size).slice(1);
+  // Stand aller Plätze: [{ from, to, ids }], nach Platz sortiert. Wer noch spielt oder nie um seinen Platz gespielt
+  // hat, teilt sich einen Bereich (z. B. 4.–6.).
+  function tourneyPlaces(t) {
+    const out = [];
+    const put = (from, ids) => { if (ids.length) out.push({ from, to: from + ids.length - 1, ids }); };
+    const side = place => (t.side || []).find(s => s.place === place);
+    (function walk(g) {
+      for (const r of g.rounds) {
+        if (r.size === 2) {
+          r.matches.forEach(m => {
+            const p = m.kind === 'third' ? g.place + 2 : g.place;
+            if (m.winner) { put(p, [m.winner]); put(p + 1, [loserOf(m)]); } else put(p, [m.a, m.b]);
+          });
+          return;
+        }
+        if (!roundDone(r)) { put(g.place, participants(r)); return; }
+        if (g.main && r.size === 4) continue;   // Verlierende spielen den kleinen Final
+        const lp = g.place + advancing(r).length;
+        const losers = r.matches.map(loserOf);
+        const s = losers.length > 1 && side(lp);
+        if (s) walk(s); else put(lp, losers);
+      }
+    })(groups(t)[0]);
+    return out.sort((x, y) => x.from - y.from);
+  }
+
+  // Runden einer Gruppe, die noch nicht ausgelost sind (nur ihre Grösse). Ohne Gruppe: Hauptstrang.
+  function tourneyAhead(t, g) {
+    if (!g && t.done) return [];
+    const rs = g ? g.rounds : t.rounds;
+    const last = rs[rs.length - 1];
+    if (g && last.size === 2) return [];
+    return roundSizes(last.size).slice(1);
   }
 
   // ---- Geladene Daten prüfen (Sicherungsdatei, Datenbank) ----
@@ -432,12 +506,21 @@
       data.tournaments.forEach(t => {
         if (!t || !ID.test(t.id) || typeof t.name !== 'string' || t.name.length > 40 || !validDate(t.date) ||
             ['x01', 'cricket', 'clock'].indexOf(t.mode) < 0 || !people(t.players, 2, 64) || !Array.isArray(t.rounds)) fail('Turnier');
-        t.rounds.forEach(r => {
+        const rounds = rs => rs.forEach(r => {
           if (!r || !Array.isArray(r.matches) || (r.bye != null && !known.has(r.bye))) fail('Turnier');
           r.matches.forEach(m => {
             if (!m || !known.has(m.a) || !known.has(m.b) || (m.winner != null && m.winner !== m.a && m.winner !== m.b)) fail('Turnier');
           });
         });
+        rounds(t.rounds);
+        if (t.side !== undefined) {
+          if (!Array.isArray(t.side)) fail('Turnier');
+          t.side.forEach(s => {
+            if (!s || !Number.isInteger(s.place) || s.place < 2 || !s.src || !Number.isInteger(s.src.place) ||
+                !Number.isInteger(s.src.round) || !Array.isArray(s.rounds)) fail('Turnier');
+            rounds(s.rounds);
+          });
+        }
       });
     }
     if (data.removed !== undefined) {
@@ -593,8 +676,8 @@
     CRICKET, applyCricket, CLOCK, applyClock,
     ELO_START, eloRatings, meetPoints, networkPoints, pairCounts, pairKey, monthOf,
     periodOf, periodLabel, periodEnd,
-    roundName, roundSizes, tourneyGames, tourneyStart, tourneyResult, tourneyUndo, tourneyPodium,
-    tourneyAhead, findMatch, cleanData, minDarts, suspicious,
+    roundName, roundSizes, tourneyGames, tourneyGamesAll, tourneyStart, tourneyResult, tourneyUndo, tourneyPodium,
+    tourneyPlaces, tourneyAhead, findMatch, cleanData, minDarts, suspicious,
     KINDS, snapshot, stamp, merge, sameData,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
