@@ -1,19 +1,16 @@
 # Backlog Office Darts
 
-## Stand (04.12.2026)
+## Stand (18.12.2026)
 
-- **Zuletzt (04.12.2026, v0.2.5–0.2.7):** Rangliste ohne Anzahl Spiele/Siege (Siegquote; «spielt statt arbeitet»),
-  Vernetzung = 1 Punkt pro Gegenüber und Monat, «Letzte Spiele» im Admin-Tab, Spieldauer im Siegerfenster.
-  Rückgängig über den Spielerwechsel (30 Aufnahmen), Pfeil antippen + Feld neu wählen. Neon-Zugang nur verdeckt.
-  **Töne** (`site/sound.js`, Standard aus pro Gerät): Mischung pro Ereignis auf Zeitleiste (Spuren verschieben,
-  einrasten, Lautstärke, Tonkurven), 20 eingebaute Töne, eigene Aufnahmen mit Pegelanzeige; Aufnahmen in Neon-Tabelle
-  `darts_sound` (von Andrea angelegt) und in der Sicherung. «Von der Datenbank laden» = Stand wählen, «Nur Töne» oder
-  «Alles ersetzen». **Easter Egg** Papierflieger-Jagd (`site/egg.js`, 5 × Titel, 45 s, Bestwert mit Person).
-- **Nächster Schritt:** Am Tablet testen: Töne (Mikrofon-Erlaubnis im Huawei-Browser), Abgleich der Aufnahmen auf PC,
-  «Nur Töne übernehmen» (gelöschte Aufnahme aus Stand 18 vom 4.12. zurückholen), Easter-Egg-Schwierigkeit.
-  Danach Tablet-Kiosk und Abgleich-Test wie unten.
-- **Offene Fragen an Andrea:** Papierflieger-Jagd zu leicht/schwer?
-- **Voraussetzungen / Startcheck:** keiner. Push löst ein Release aus. CSP sperrt `style="…"` im HTML → Positionen per Script setzen.
+- **Zuletzt (17.12.2026):** Erstes Turnier gespielt (6 Personen, Andrea nicht dabei). Feedback: Wer im K.-o. verlor,
+  konnte nichts mehr tun. Gelöst mit **freiwilligen Platzierungsspielen** (gepusht): Verlierende einer Runde spielen um
+  die Plätze dahinter, vorgeschlagen wird immer der Hauptstrang, jedes offene Spiel antippbar, nicht ausgespielte Plätze
+  geteilt (4.–6.). Nur eine Scheibe → bewusst kein Doppel-K.-o. und kein «Jeder gegen jeden» (zu lang). Details `PLAN.md`.
+- **Nächster Schritt:** Beim nächsten Turnier Feedback holen: Werden Platzierungsspiele gespielt, dauert es zu lange?
+  Plan mit Platzierungsspielen am Tablet anschauen (Hochformat, viele Personen). Danach Tablet-Tests unten.
+- **Offene Fragen an Andrea:** Kürzere Platzierungsspiele (301 statt 501) nötig? Papierflieger-Jagd zu leicht/schwer?
+- **Voraussetzungen / Startcheck:** keiner. Push löst ein Release aus. CSP sperrt `style="…"` im HTML → Positionen per
+  Script setzen. Lokal testen: `python -m http.server 5173` in `site/` (Port 8765 ist unter Windows gesperrt).
 
 ## Offen
 
@@ -26,5 +23,5 @@ Die Phasen und Ideen stehen in `PLAN.md`; hier nur, was konkret ansteht.
 - Ranglisten aus Neon auch am Handy anzeigen (`PLAN.md`, «Später möglich»)
 - Turnier am echten Tablet testen (Plan bei vielen Personen, Hochformat)
 - Ideen Turnier: «Best of 3» für den Final; kürzere Platzierungsspiele (z. B. 301 statt 501), beim Start wählbar
-- «Mit wem noch nie?» als Raster (12.12.2026, lokal committet, nicht gepusht): Person antippen → Gegenüber ohne
-  Spiel, Gegenüber antippen → beide im neuen Spiel gewählt. [ ] Am Tablet prüfen, dann pushen.
+- Am Tablet prüfen: Töne (Mikrofon-Erlaubnis im Huawei-Browser), Abgleich der Aufnahmen, «Nur Töne übernehmen»,
+  Easter-Egg-Schwierigkeit, «Mit wem noch nie?»-Raster (gepusht).
