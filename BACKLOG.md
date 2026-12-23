@@ -5,6 +5,7 @@
 - **Zuletzt (23.12.2026):** Abgleich fragt Neon nur noch in Gebrauch jede Minute ab, sonst stündlich,
   und lädt nur neue Stände. Doku nachgeführt; `neon.sql`: Benutzer wird vor den Funktionen angelegt, damit «ab der
   ersten Funktion» bei bestehenden Datenbanken stimmt. Anleitung für weitere Firmen im README.
+  Fehler behoben: Änderungen während eines laufenden Uploads gingen beim Abgleich vergessen.
 - **Davor (17.12.2026):** Erstes Turnier gespielt (6 Personen, Andrea nicht dabei). Feedback: Wer im K.-o. verlor,
   konnte nichts mehr tun. Gelöst mit **freiwilligen Platzierungsspielen** (gepusht): Verlierende einer Runde spielen um
   die Plätze dahinter, vorgeschlagen wird immer der Hauptstrang, jedes offene Spiel antippbar, nicht ausgespielte Plätze
