@@ -1497,7 +1497,7 @@
   }
 
   async function syncOnce() {
-    let changed = false;
+    let changed = false, uploading = false;
     try {
       for (let attempt = 0; ; attempt++) {
         // Den Stand (bis 300 KB) nur mitschicken, wenn er neu ist – das spart Datenverkehr
@@ -1520,6 +1520,9 @@
           cloud.base = base;
           break;
         }
+        // Vor dem Hochladen zurücksetzen: Was währenddessen geändert wird, setzt dirty neu und geht in der nächsten Runde mit
+        cloud.dirty = false;
+        uploading = true;
         try {
           const res = await neonQuery('select darts_sync($1::jsonb, $2::bigint) as id', [JSON.stringify(db), base]);
           cloud.base = Number(res[0].id);
@@ -1530,6 +1533,7 @@
             await neonQuery('select darts_save($1::jsonb)', [JSON.stringify(db)]);
             cloud.base = null;
           } else if (/Konflikt|schnell/i.test(msg) && attempt < 4) {
+            cloud.dirty = true;
             await wait(2500);
             continue;   // jemand anders war schneller: neu holen und zusammenführen
           } else {
@@ -1538,13 +1542,13 @@
         }
         break;
       }
-      cloud.dirty = false;
       cloud.last = new Date().toISOString();
       cloudError = '';
       syncFails = 0;
       save(KEY_BACKUP, cloud.last);
       syncSounds();
     } catch (err) {
+      if (uploading) cloud.dirty = true;   // nicht angekommen: später nochmals
       cloudError = err.message;
       syncFails++;
     }

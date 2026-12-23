@@ -17,9 +17,8 @@
 
 ## Offen
 
-- **Abgleich, seltener Fall:** Wird etwas geändert, während ein Upload läuft, setzt `syncOnce` danach `cloud.dirty = false`;
-  die Änderung geht erst mit der nächsten Änderung in die Datenbank (lokal ist sie gespeichert).
-- **Neon-Verbrauch** nach einem Monat im Neon-Dashboard prüfen (Ziel: deutlich unter 100 CU-Stunden).
+- **Neon-Verbrauch** Ende Januar im Dashboard vergleichen. Basis vor der Umstellung (1.–23.12.2026): 11.8 CU-Stunden,
+  9.4 MB Datenverkehr, 33 MB Speicher.
 - **Kunden:** Wer ist verantwortlich für Daten, Betrieb und Support (revDSG, Auftragsbearbeitung)? Nutzungsbedingungen von
   Render und Neon für kommerzielle Nutzung prüfen. App-Name/Icon und Hausregeln pro Kunde nötig?
 
