@@ -1,9 +1,9 @@
 # Plan
 
 In kleinen Schritten, jeder für sich nützlich. Die Firma wird nur in der Konfiguration der laufenden
-Website genannt (Name, Logo, interne Regeln), nicht im öffentlichen Code.
+Website genannt (Name, Banner), nicht im öffentlichen Code.
 
-## Phase 1 – Infoseite
+## Phase 1 – Infoseite (umgesetzt, Ansicht «Regeln»)
 
 Eine statische Seite, sofort einsetzbar, auch ohne Ranglisten:
 
@@ -31,8 +31,8 @@ von selbst – kein Login, keine Bestätigung nötig (das Gegenüber steht ja da
 - Bildschirm bleibt während eines Spiels an (Wake Lock; nach 10 Minuten ohne Tippen frei).
 - Daten bleiben im Browser des Tablets (localStorage). Sicherung als JSON herunterladen/laden.
 - Speicher: «Dauerhaft speichern» (Browser räumt nicht von selbst auf) und optional Neon – nach jeder
-  Änderung wird der ganze Stand angehängt (Benutzer `darts_tablet` darf nur anhängen und lesen, die
-  letzten 200 Stände bleiben). Zugang nur auf dem Tablet eingetragen, nicht im Code.
+  Änderung wird der ganze Stand abgeglichen und angehängt (Benutzer `darts_tablet` darf nur anhängen und lesen;
+  es bleiben die letzten 200 Stände und einer pro Tag während eines Jahres). Zugang nur auf dem Tablet eingetragen, nicht im Code.
 - Reine statische Seite → gratis als Render Static Site, schläft nie.
 
 - **Turnier (K.-o.):** Teilnehmende aus der Liste wählen, Name, Spielart (Standard 301), Schalter «zählt für
@@ -54,10 +54,10 @@ gemeinsam auf dem Tablet bei der Scheibe, die Ranglisten (Elo, Vernetzung) und d
 
 ## Technik
 
-Alles soll **kostenlos** bleiben (Stand Oktober 2026):
+Alles soll **kostenlos** bleiben (Limiten geprüft am 23.12.2026):
 
-- **Infoseite (Phase 1):** Render **Static Site** – gratis, schläft nie, lädt sofort.
-- **Datenbank:** **Neon** (Postgres, gratis: 0.5 GB pro Projekt, ohne Ablaufdatum, ohne Kreditkarte).
+- **App:** Render **Static Site** – gratis, schläft nie, lädt sofort.
+- **Datenbank:** **Neon** (Postgres, gratis: 1 GB, 100 CU-Stunden/Monat und 5 GB Datenverkehr pro Projekt, ohne Ablaufdatum, ohne Kreditkarte).
   Nicht Render Postgres – die Gratis-Datenbank läuft dort nach 30 Tagen ab und wird gelöscht. Und keine
   Datei-Datenbank (SQLite) auf Render: die Gratis-Instanz hat keine bleibende Festplatte.
 - **Tests** für Wertung und Turnier: `node test/scoring.test.js`.

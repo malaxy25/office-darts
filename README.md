@@ -59,6 +59,30 @@ der Stände und den Abgleich zwischen Geräten (Tablet, PC).
 Person auch aus alten Ständen löschen: im SQL Editor `select darts_forget('<id>');` – die App zeigt
 den Befehl beim Löschen an. Dasselbe SQL steht auch in der App unter «Datenbank einrichten».
 
+## Für weitere Firmen (Kunden) anbieten
+
+Es braucht keinen eigenen Code und keinen Fork. Die Seite ist statisch und kennt keine Datenbank: Der Neon-Zugang
+wird pro Gerät in den Einstellungen eingetragen. Pro Kunde also:
+
+1. **Neon:** ein eigenes *Projekt* (nicht nur eine weitere Datenbank im selben Projekt: Der Benutzer `darts_tablet` gilt
+   projektweit und `darts_forget` sowie die Limiten sollen getrennt sein), eigenes Passwort, `site/neon.sql` ausführen.
+2. **Render:** eine weitere *Static Site* aus diesem Repo, Branch `main`, Publish Directory `site`, kein Build-Befehl,
+   Header `Cache-Control: no-cache` für `/*`. Der Name bestimmt die Adresse, z. B. `ase-darts` →
+   `ase-darts.onrender.com`, sofern noch frei. Alternativ eine eigene Subdomain als Custom Domain.
+3. **Am PC** die neue Adresse öffnen, Admin-PIN festlegen, Neon-Zugang eintragen, Name und Banner setzen
+   (Einstellungen → «Anzeige»). Beides liegt im Stand und gilt damit für alle Geräte des Kunden.
+4. **Tablet** per QR-Code verbinden; die PIN wird auf jedem Gerät separat festgelegt.
+
+Gut zu wissen:
+- Die eigene Adresse trennt den Browserspeicher, die eigene Datenbank die Daten. Die Adresse selbst ist öffentlich und
+  ohne Login; ohne Neon-Zugang sieht man dort aber nur eine leere App.
+- Ein Push auf `main` aktualisiert alle Kunden gleichzeitig.
+- Noch für alle gleich: App-Name und Icon beim Installieren (`manifest.webmanifest`), Hausregeln, GitHub-Link.
+- Neon gratis pro Projekt und Monat: 100 CU-Stunden, 5 GB Datenverkehr, dazu 1 GB Speicher (Stand 23.12.2026). Wer die
+  Rechenzeit oder den Datenverkehr überschreitet, hat bis zum nächsten Monat keinen Abgleich; gespielt werden kann
+  weiter. Die App fragt darum nur in Gebrauch jede Minute ab, sonst stündlich, und lädt den Stand nur, wenn er neu ist.
+  Ein dauernd eingeschaltetes Tablet braucht im Leerlauf so ca. 15 statt 180 CU-Stunden.
+
 ## Versionen
 
 Die Version steht in keiner Datei. Bei jedem Push auf `main` laufen die Tests; hat sich die App
