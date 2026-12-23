@@ -399,5 +399,16 @@ console.log('Prüf-Tests bestanden.');
   assert.throws(() => D.cleanData({ players: [], games: [], removed: [{ kind: 'x', id: 'a', u: 1 }] }), /ungültig/);
   assert.throws(() => D.cleanData({ players: [{ id: 'a', name: 'A', u: '1' }], games: [] }), /ungültig/);
 
+  // Abgleich-Takt: jede Minute in Gebrauch, stündlich im Leerlauf, nach Fehlern immer länger warten
+  const M = 60000, t0 = 1e12;
+  assert.ok(D.syncDue(t0 + M, t0, t0, 0));
+  assert.ok(!D.syncDue(t0 + M - 1, t0, t0, 0));
+  assert.ok(!D.syncDue(t0 + 59 * M, t0, t0, 0));
+  assert.ok(D.syncDue(t0 + 60 * M, t0, t0, 0));
+  assert.ok(D.syncDue(t0 + M, t0, t0, 1));
+  assert.ok(!D.syncDue(t0 + 3 * M, t0 + 3 * M, t0, 3));
+  assert.ok(D.syncDue(t0 + 4 * M, t0, t0, 3));
+  assert.ok(D.syncDue(t0 + 60 * M, t0, t0, 50));
+
   console.log('Abgleich-Tests bestanden.');
 }

@@ -650,6 +650,16 @@
     return norm(a) === norm(b);
   }
 
+  // Wann von selbst wieder abgleichen? Neon schläft erst nach 5 Minuten ohne Abfrage ein, und nur Wachzeit kostet
+  // (gratis: 100 CU-Stunden im Monat = 400 Stunden bei 0.25 CU). Darum nur jede Minute, solange jemand tippt, sonst
+  // einmal pro Stunde. Nach Fehlern immer länger warten: 1, 2, 4 … höchstens 60 Minuten.
+  const SYNC_ACTIVE_MS = 5 * 60000, SYNC_FAST_MS = 60000, SYNC_IDLE_MS = 60 * 60000;
+  function syncDue(now, lastUse, lastSync, fails) {
+    const pause = fails ? Math.min(SYNC_IDLE_MS, SYNC_FAST_MS * 2 ** (fails - 1))
+      : now - lastUse < SYNC_ACTIVE_MS ? SYNC_FAST_MS : SYNC_IDLE_MS;
+    return now - lastSync >= pause;
+  }
+
   // ---- Plausibilität eines Spiels (nur Hinweis, entscheiden muss ein Mensch) ----
 
   // Weniger Pfeile kann niemand brauchen: höchstens 60 Punkte pro Pfeil (501 → 9, 301 → 6).
@@ -678,7 +688,7 @@
     periodOf, periodLabel, periodEnd,
     roundName, roundSizes, tourneyGames, tourneyGamesAll, tourneyStart, tourneyResult, tourneyUndo, tourneyPodium,
     tourneyPlaces, tourneyAhead, findMatch, cleanData, minDarts, suspicious,
-    KINDS, snapshot, stamp, merge, sameData,
+    KINDS, snapshot, stamp, merge, sameData, SYNC_ACTIVE_MS, syncDue,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Darts = api;

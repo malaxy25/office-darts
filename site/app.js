@@ -1454,6 +1454,7 @@
   let cloud = load(KEY_CLOUD, { url: '', last: null, dirty: false, base: null });
   let cloudTimer = null;
   let cloudError = '';
+  let lastUse = Date.now(), lastSync = 0, syncFails = 0;   // Takt des Abgleichs, siehe Darts.syncDue
 
   function neonEndpoint(url) {
     const m = /^postgres(?:ql)?:\/\/[^@\/]+@([^\/:?]+)/.exec(url.trim());
@@ -1499,7 +1500,9 @@
     let changed = false;
     try {
       for (let attempt = 0; ; attempt++) {
-        const rows = await neonQuery('select id, data from darts_backup order by id desc limit 1');
+        // Den Stand (bis 300 KB) nur mitschicken, wenn er neu ist – das spart Datenverkehr
+        const rows = await neonQuery(`select id, case when id is distinct from $1::bigint then data end as data
+          from darts_backup order by id desc limit 1`, [cloud.base]);
         const base = rows.length ? Number(rows[0].id) : null;
         let remote = null;
         if (rows.length && base !== cloud.base) {
@@ -1538,11 +1541,14 @@
       cloud.dirty = false;
       cloud.last = new Date().toISOString();
       cloudError = '';
+      syncFails = 0;
       save(KEY_BACKUP, cloud.last);
       syncSounds();
     } catch (err) {
       cloudError = err.message;
+      syncFails++;
     }
+    lastSync = Date.now();
     saveCloud();
     if (changed) refreshAfterSync();
     else if (!$('#view-settings').hidden) renderSettings();
@@ -1562,7 +1568,7 @@
     const when = d => new Date(d).toLocaleString('de-CH', { dateStyle: 'medium', timeStyle: 'short' });
     let text;
     if (!cloud.url) text = 'Keine Datenbank eingetragen – alles bleibt nur auf diesem Gerät.';
-    else if (cloudError) text = 'Abgleich fehlgeschlagen: ' + cloudError + '. Wird in einer Minute nochmals versucht.';
+    else if (cloudError) text = 'Abgleich fehlgeschlagen: ' + cloudError + '. Wird automatisch nochmals versucht.';
     else if (cloud.dirty) text = 'Änderungen noch nicht abgeglichen.';
     else text = cloud.last ? 'Zuletzt abgeglichen: ' + when(cloud.last) : 'Verbunden, noch nicht abgeglichen.';
     $('#cloud-status').textContent = text;
@@ -1905,9 +1911,15 @@
   const SOUND_ID = /^[A-Za-z0-9-]{1,40}$/, SOUND_MIME = /^audio\/[A-Za-z0-9.+-]{1,40}$/;
 
   let soundSyncing = false;
+  let soundsDone = '';   // Datenbank und Aufnahmen, die schon vollständig abgeglichen sind – dann keine Abfrage
   async function syncSounds() {
     const ids = Sound.mix().clips.map(c => c.id);
-    if (!cloud.url || soundSyncing || !ids.length) return;
+    if (soundSyncing) return;
+    const key = cloud.url && ids.length ? JSON.stringify([cloud.url, ids]) : '';
+    if (key === soundsDone) return;
+    soundsDone = '';
+    if (!key) return;
+    let missing = false;
     soundSyncing = true;
     try {
       const remote = new Set((await neonQuery('select id from darts_sound')).map(r => r.id));
@@ -1918,9 +1930,12 @@
         } else if (!blob && remote.has(id)) {
           const rows = await neonQuery('select mime, data from darts_sound where id = $1', [id]);
           if (rows.length && SOUND_MIME.test(rows[0].mime)) await Sound.putBlob(id, fromBase64(rows[0].data, rows[0].mime));
+        } else if (!blob) {
+          missing = true;   // das andere Gerät hat sie noch nicht hochgeladen
         }
       }
       soundSyncNote = '';
+      if (!missing) soundsDone = key;
     } catch (err) {
       soundSyncNote = /darts_sound.*(does not exist|existiert nicht)/i.test(String(err.message))
         ? 'Aufnahmen werden noch nicht abgeglichen: in Neon den Abschnitt «Töne» aus neon.sql ausführen.'
@@ -2052,10 +2067,18 @@
     if (b.dataset.armed && newer) b.textContent = `Sicher? ${newer} neuere Spiele hier weg`;
   });
 
-  // Abgleichen: beim Start, wenn die App wieder sichtbar oder online ist und jede Minute, solange sie offen ist.
+  // Abgleichen: beim Start, wenn die App wieder sichtbar oder online ist, beim ersten Tippen nach einer Pause und
+  // im Takt von Darts.syncDue (jede Minute in Gebrauch, sonst stündlich), damit Neon einschlafen kann.
   window.addEventListener('online', () => cloudSync());
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') cloudSync(); });
-  setInterval(() => { if (document.visibilityState === 'visible') cloudSync(); }, 60000);
+  document.addEventListener('pointerdown', () => {
+    const idle = Date.now() - lastUse >= Darts.SYNC_ACTIVE_MS;
+    lastUse = Date.now();
+    if (idle) cloudSync();
+  }, true);
+  setInterval(() => {
+    if (document.visibilityState === 'visible' && Darts.syncDue(Date.now(), lastUse, lastSync, syncFails)) cloudSync();
+  }, 15000);
 
   // Einrichtungs-SQL steht nur in neon.sql (auch fürs README) und wird beim Aufklappen geladen.
   $('#neon-setup').addEventListener('toggle', () => {
