@@ -9,6 +9,8 @@ create table darts_backup (
   data jsonb not null
 );
 
+create role darts_tablet login password 'LANGES-ZUFALLS-PASSWORT';
+
 create or replace function darts_save(d jsonb) returns void
 language plpgsql security definer set search_path = public as $$
 begin
@@ -53,7 +55,6 @@ begin
   return n;
 end $$;
 
-create role darts_tablet login password 'LANGES-ZUFALLS-PASSWORT';
 alter role darts_tablet set statement_timeout = '5s';
 alter role darts_tablet connection limit 5;
 revoke execute on function darts_save(jsonb) from public;
