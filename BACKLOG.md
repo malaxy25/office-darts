@@ -3,7 +3,8 @@
 ## Stand (30.12.2026)
 
 - **Zuletzt (30.12.2026):** Freilos im Turnier per **Schätzfrage** (Idee Andrea): 30 Fragen in `site/quiz.js`, reihum verdeckt
-  geschätzt, wer am nächsten liegt, kommt ohne Spiel weiter; Gleichstand per Los. Im Browser durchgespielt, am Tablet noch nicht.
+  geschätzt, wer am nächsten liegt, kommt ohne Spiel weiter; Gleichstand per Los. Live. Im Browser durchgespielt,
+  am Tablet noch nicht. Regel (Andrea ok): Es schätzen alle in der Runde, ausser wer schon ein Freilos hatte.
 - **Davor (23.12.2026):** Abgleich fragt Neon nur noch in Gebrauch jede Minute ab, sonst stündlich,
   und lädt nur neue Stände. Doku nachgeführt; `neon.sql`: Benutzer wird vor den Funktionen angelegt, damit «ab der
   ersten Funktion» bei bestehenden Datenbanken stimmt. Anleitung für weitere Firmen im README.
@@ -12,7 +13,7 @@
   konnte nichts mehr tun. Gelöst mit **freiwilligen Platzierungsspielen** (gepusht): Verlierende einer Runde spielen um
   die Plätze dahinter, vorgeschlagen wird immer der Hauptstrang, jedes offene Spiel antippbar, nicht ausgespielte Plätze
   geteilt (4.–6.). Nur eine Scheibe → bewusst kein Doppel-K.-o. und kein «Jeder gegen jeden» (zu lang). Details `PLAN.md`.
-- **Nächster Schritt:** Beim nächsten Turnier Feedback holen: Werden Platzierungsspiele gespielt, dauert es zu lange?
+- **Nächster Schritt:** Schätzfrage am Tablet ausprobieren (Turnier mit 5 Personen starten, danach abbrechen). Beim nächsten Turnier Feedback holen: Werden Platzierungsspiele gespielt, dauert es zu lange?
   Plan mit Platzierungsspielen am Tablet anschauen (Hochformat, viele Personen). Danach Tablet-Tests unten.
 - **Offene Fragen an Andrea:** Schätzfragen: passen Ton und Schwierigkeit, eigene Fragen zum Büro ergänzen? Kürzere Platzierungsspiele (301 statt 501) nötig? Papierflieger-Jagd zu leicht/schwer?
 - **Voraussetzungen / Startcheck:** keiner. Push löst ein Release aus. CSP sperrt `style="…"` im HTML → Positionen per
