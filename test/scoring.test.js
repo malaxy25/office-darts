@@ -263,6 +263,61 @@ D.tourneyUndo(t8, t8.rounds[0].matches[3].id);
 assert.strictEqual(t8.side.length, 0);
 assert.strictEqual(t8.rounds.length, 1);
 
+// Freilos per Schätzfrage: Die Runde wartet, bis das Freilos vergeben ist; sonst gelten dieselben Regeln.
+for (let n = 3; n <= 20; n++) {
+  for (let seed = 1; seed <= 10; seed++) {
+    const rnd = seeded(seed);
+    const t = D.tourneyStart({ byeBy: 'quiz' }, names(n), rnd);
+    let guard = 0;
+    while (guard++ < 500) {
+      const place = [1].concat((t.side || []).map(s => s.place)).find(p => D.tourneyPending(t, p));
+      if (place) {
+        const r = D.tourneyPending(t, place);
+        assert.strictEqual(r.pool.length, r.size);
+        assert.strictEqual(r.size % 2, 1);
+        assert.ok(!t.done || place > 1);
+        assert.strictEqual(D.tourneyPlaces(t).reduce((s, p) => s + p.ids.length, 0), n);
+        const other = r.pool.find(x => r.cands.indexOf(x) < 0);
+        if (other) assert.throws(() => D.tourneyBye(t, place, other, rnd));
+        const last = r.cands[r.cands.length - 1];
+        D.tourneyBye(t, place, last, rnd, 'klavier');
+        assert.strictEqual(r.bye, last);
+        assert.strictEqual(r.matches.length, (r.size - 1) / 2);
+        assert.strictEqual(D.tourneyPending(t, place), null);
+        continue;
+      }
+      const m = allMatches(t).find(x => !x.winner);
+      if (!m) break;
+      D.tourneyResult(t, m.id, m.a < m.b ? m.a : m.b, rnd);
+    }
+    assert.ok(t.done);
+    assert.strictEqual(allMatches(t).length, D.tourneyGamesAll(n), `quiz n=${n}`);
+    assert.strictEqual(new Set(allMatches(t).map(m => m.id)).size, allMatches(t).length);
+    assert.deepStrictEqual(D.tourneyPlaces(t).map(p => p.ids.length), names(n).map(() => 1));
+    if (n <= 12) {
+      const byes = t.rounds.map(r => r.bye).filter(Boolean);
+      assert.strictEqual(new Set(byes).size, byes.length);
+    }
+  }
+}
+
+const Q = require('../site/quiz.js');
+assert.strictEqual(new Set(Q.QUESTIONS.map(q => q.id)).size, Q.QUESTIONS.length);
+Q.QUESTIONS.forEach(q => {
+  assert.ok(/^[a-z0-9-]{1,40}$/.test(q.id) && q.q.endsWith('?') && q.a > 0 && typeof q.unit === 'string' && q.fact, q.id);
+  assert.ok(!/ß/.test(q.q + q.fact), q.id);
+});
+assert.deepStrictEqual(["1'000", '1 000', '12,5', '0'].map(Q.parseGuess), [1000, 1000, 12.5, 0]);
+assert.deepStrictEqual(['', 'abc', '-3', '1e9', '1.2.3'].map(Q.parseGuess), [null, null, null, null, null]);
+const rk = Q.rank([{ id: 'a', value: 90 }, { id: 'b', value: null }, { id: 'c', value: 87 }], 88, seeded(1));
+assert.strictEqual(rk.winner, 'c');
+assert.deepStrictEqual(rk.list.map(x => x.id), ['c', 'a']);
+assert.strictEqual(rk.tie, false);
+assert.strictEqual(Q.rank([{ id: 'a', value: 87 }, { id: 'b', value: 89 }], 88, seeded(1)).tie, true);
+assert.ok(['a', 'b'].includes(Q.rank([{ id: 'a', value: null }, { id: 'b', value: null }], 88, seeded(1)).winner));
+for (let i = 0; i < 200; i++) assert.ok(Q.pick(Q.QUESTIONS.map(q => q.id), Math.random));
+assert.notStrictEqual(Q.pick(['klavier'], seeded(2)).id, 'klavier');
+
 console.log('Turnier-Tests bestanden.');
 
 // ---- Geladene Daten prüfen ----
@@ -289,6 +344,14 @@ tw.rounds[0].matches.forEach(m => D.tourneyResult(tw, m.id, m.a, seeded(4)));
 vt.tournaments.push(tw);
 assert.ok(tw.side.length);
 assert.ok(D.cleanData(vt));
+// Wartende Runde (Schätzfrage) übersteht Sicherung und Abgleich, unbekannte Personen darin nicht
+const tq = D.tourneyStart({ id: 't3', name: 'Quiz', date: '2026-11-24T10:00:00.000Z', mode: 'x01', start: 301, byeBy: 'quiz' },
+  ['abc1', 'abc2', 'abc3'], seeded(3));
+vt.tournaments.push(tq);
+assert.ok(D.cleanData(vt));
+tq.rounds[0].cands[0] = 'fremd';
+assert.throws(() => D.cleanData(vt), /ungültig/);
+vt.tournaments.pop();
 tw.side[0].place = 'x';
 assert.throws(() => D.cleanData(vt), /ungültig/);
 

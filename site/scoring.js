@@ -254,6 +254,8 @@
   // Jede Runde wird neu ausgelost. Bei ungerader Zahl hat jemand ein Freilos – wer noch keines hatte,
   // kommt zuerst dran. Wer verliert, scheidet aus. Aus einem Halbfinal mit vier Personen gibt es den
   // kleinen Final (Platz 3) und den Final. Runde: { size, bye, matches: [{ id, kind?, a, b, winner }] }.
+  // Mit t.byeBy = 'quiz' entscheidet statt des Loses eine Schätzfrage: Die Runde wartet dann mit pool (alle in der
+  // Runde) und cands (wer das Freilos bekommen kann), bis tourneyBye es vergibt und die Spiele auslost.
   // rnd: Zufallsfunktion wie Math.random (in den Tests fest, damit sie wiederholbar sind).
 
   function shuffle(list, rnd) {
@@ -302,9 +304,9 @@
   // Turnier ist mit dem Final beendet, offene Platzierungsspiele kann man noch spielen oder liegen lassen.
   const groups = t => [{ place: 1, main: true, rounds: t.rounds }].concat(t.side || []);
   const loserOf = m => (m.winner === m.a ? m.b : m.a);
-  const roundDone = r => r.matches.every(m => m.winner);
+  const roundDone = r => !r.pool && r.matches.every(m => m.winner);
   const advancing = r => r.matches.map(m => m.winner).concat(r.bye ? [r.bye] : []);
-  const participants = r => r.matches.reduce((a, m) => a.concat([m.a, m.b]), r.bye ? [r.bye] : []);
+  const participants = r => r.pool ? r.pool.slice() : r.matches.reduce((a, m) => a.concat([m.a, m.b]), r.bye ? [r.bye] : []);
 
   function drawRound(t, g, players, rnd) {
     const ri = g.rounds.length;
@@ -325,14 +327,46 @@
         const all = groups(t).reduce((a, x) => a.concat(x.rounds), []);
         const byes = id => all.filter(r => r.bye === id).length;
         const min = Math.min.apply(null, rest.map(byes));
-        round.bye = rest.filter(id => byes(id) === min)[0];   // rest ist schon gemischt → zufällig
+        const cands = rest.filter(id => byes(id) === min);
+        if (t.byeBy === 'quiz' && cands.length > 1) {
+          round.pool = rest;
+          round.cands = cands;
+          g.rounds.push(round);
+          return;
+        }
+        round.bye = cands[0];   // rest ist schon gemischt → zufällig
         rest = rest.filter(id => id !== round.bye);
       }
-      for (let i = 0; i < rest.length; i += 2) {
-        round.matches.push({ id: pre + ri + '-' + i / 2, a: rest[i], b: rest[i + 1], winner: null });
-      }
+      pairUp(round, rest, pre + ri);
     }
     g.rounds.push(round);
+  }
+
+  function pairUp(round, ids, pre) {
+    for (let i = 0; i < ids.length; i += 2) {
+      round.matches.push({ id: pre + '-' + i / 2, a: ids[i], b: ids[i + 1], winner: null });
+    }
+  }
+
+  // Runde einer Gruppe (place), die noch auf das Freilos wartet, sonst null.
+  function tourneyPending(t, place) {
+    const g = groups(t).find(x => x.place === place);
+    const r = g && g.rounds[g.rounds.length - 1];
+    return r && r.pool ? r : null;
+  }
+
+  // Vergibt das Freilos nach der Schätzfrage (question: deren id, freiwillig) und lost die Spiele der Runde aus.
+  function tourneyBye(t, place, id, rnd, question) {
+    const r = tourneyPending(t, place);
+    if (!r || r.cands.indexOf(id) < 0) throw new Error('Freilos nicht offen');
+    const g = groups(t).find(x => x.place === place);
+    const rest = shuffle(r.pool.filter(x => x !== id), rnd);
+    r.bye = id;
+    if (question) r.quiz = question;
+    delete r.pool;
+    delete r.cands;
+    pairUp(r, rest, (g.main ? '' : 'p' + g.place + '-') + (g.rounds.length - 1));
+    return r;
   }
 
   function tourneyStart(t, players, rnd) {
@@ -508,6 +542,9 @@
             ['x01', 'cricket', 'clock'].indexOf(t.mode) < 0 || !people(t.players, 2, 64) || !Array.isArray(t.rounds)) fail('Turnier');
         const rounds = rs => rs.forEach(r => {
           if (!r || !Array.isArray(r.matches) || (r.bye != null && !known.has(r.bye))) fail('Turnier');
+          if (r.quiz !== undefined && !(typeof r.quiz === 'string' && ID.test(r.quiz))) fail('Turnier');
+          if ((r.pool !== undefined || r.cands !== undefined) && (!people(r.pool, 3, 64) || !people(r.cands, 2, 64) ||
+              r.matches.length || !r.cands.every(id => r.pool.indexOf(id) >= 0))) fail('Turnier');
           r.matches.forEach(m => {
             if (!m || !known.has(m.a) || !known.has(m.b) || (m.winner != null && m.winner !== m.a && m.winner !== m.b)) fail('Turnier');
           });
@@ -687,7 +724,7 @@
     ELO_START, eloRatings, meetPoints, networkPoints, pairCounts, pairKey, monthOf,
     periodOf, periodLabel, periodEnd,
     roundName, roundSizes, tourneyGames, tourneyGamesAll, tourneyStart, tourneyResult, tourneyUndo, tourneyPodium,
-    tourneyPlaces, tourneyAhead, findMatch, cleanData, minDarts, suspicious,
+    tourneyPending, tourneyBye, tourneyPlaces, tourneyAhead, findMatch, cleanData, minDarts, suspicious,
     KINDS, snapshot, stamp, merge, sameData, SYNC_ACTIVE_MS, syncDue,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

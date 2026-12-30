@@ -37,7 +37,8 @@ von selbst – kein Login, keine Bestätigung nötig (das Gegenüber steht ja da
 
 - **Turnier (K.-o.):** Teilnehmende aus der Liste wählen, Name, Spielart (Standard 301), Schalter «zählt für
   die Ranglisten» (Standard aus). Jede Runde neu ausgelost, bei ungerader Zahl ein Freilos (wer am wenigsten
-  hatte), Anwurf ausgelost, kleiner Final um Platz 3 und Final, kampflos weiter möglich. Platzierungsspiele
+  hatte; seit 30.12.2026 entscheidet unter diesen eine Schätzfrage, beim Start auf «Los» umstellbar: `site/quiz.js`,
+  Runde wartet mit `pool`/`cands` bis `tourneyBye`), Anwurf ausgelost, kleiner Final um Platz 3 und Final, kampflos weiter möglich. Platzierungsspiele
   (17.12.2026, Feedback erstes Turnier: Ausgeschiedene konnten nichts mehr tun): Verlierende einer Runde spielen nach
   denselben Regeln um die Plätze dahinter (`t.side`, Gruppen mit `place`/`src`). Freiwillig: vorgeschlagen wird das
   nächste Spiel im Hauptstrang, jedes offene Spiel lässt sich antippen; beendet mit dem Final, nicht ausgespielte

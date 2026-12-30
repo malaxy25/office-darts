@@ -717,6 +717,7 @@
       start: x01 ? Number(v) : 0,
       doubleOut: x01 && $('#ts-out').value === 'double',
       ranked: $('#ts-ranked').checked,
+      byeBy: $('#ts-bye').value === 'lot' ? 'lot' : 'quiz',
     };
     Darts.tourneyStart(t, tPicked.slice(), Math.random);
     tourneys().push(t);
@@ -771,6 +772,11 @@
   };
   const byeHtml = r => (r.bye ? `<div class="match bye"><div class="side win"><span class="who">${esc(playerName(r.bye))}</span>` +
     '<span class="sc">Freilos</span></div></div>' : '');
+  const guessCard = (t, place) => `<button class="match open guess" data-guess="${Number(place)}"><div class="side">` +
+    '<span class="who">🎯 Freilos</span><span class="sc">Schätzfrage</span></div><div class="mnote">antippen, danach wird ausgelost</div></button>';
+  const roundHtml = (t, r, place, live, next) => (r.pool
+    ? guessCard(t, place) + emptyRound(r.size - 1)
+    : r.matches.map(m => matchHtml(t, m, live, next)).join('') + byeHtml(r));
   const placeRange = (p, size) => (size === 2 ? `um Platz ${p}` : `um Platz ${p}–${p + size - 1}`);
   const placeText = p => (p.from === p.to ? `${p.from}.` : `${p.from}.–${p.to}.`);
   const sideGroups = t => (t.side || []).slice().sort((x, y) => x.place - y.place);
@@ -780,8 +786,8 @@
   function groupHtml(t, s) {
     let html = s.rounds.map((r, i) => {
       const live = i === s.rounds.length - 1;
-      return `<div class="round ${live && !r.matches.every(m => m.winner) ? 'live' : ''}"><h3>${placeRange(s.place, r.size)}</h3>` +
-        '<div class="matches">' + r.matches.map(m => matchHtml(t, m, live, null)).join('') + byeHtml(r) + '</div></div>';
+      return `<div class="round ${live && (r.pool || !r.matches.every(m => m.winner)) ? 'live' : ''}"><h3>${placeRange(s.place, r.size)}</h3>` +
+        '<div class="matches">' + roundHtml(t, r, s.place, live, null) + '</div></div>';
     }).join('');
     Darts.tourneyAhead(t, s).forEach(size => {
       html += `<div class="round ahead"><h3>${placeRange(s.place, size)}</h3><div class="matches">${emptyRound(size)}</div></div>`;
@@ -806,6 +812,9 @@
     const run = runId && Darts.findMatch(t, runId);
     let status;
     if (t.done) status = `Beendet · ${mainPlayed + sidePlayed} Spiele` + sideNote;
+    else if (last.pool) {
+      status = `Jetzt: ${Darts.roundName(last.size)} · zuerst das Freilos: Schätzfrage · ${mainPlayed} von ${total} gespielt` + sideNote;
+    }
     else {
       const open = last.matches.filter(m => !m.winner).length;
       status = `Jetzt: ${Darts.roundName(last.size)} · noch ${open} ${open === 1 ? 'Spiel' : 'Spiele'} in dieser Runde · ` +
@@ -833,7 +842,7 @@
       const name = r.matches.length > 1 && r.size === 2 ? 'Finals' : Darts.roundName(r.size);
       return `<div class="round ${live ? 'live' : ''}"><h3>${name}` +
         (live ? '<span class="now">jetzt</span>' : '') + '</h3><div class="matches">' +
-        r.matches.map(m => matchHtml(t, m, live, next)).join('') + byeHtml(r) + '</div></div>';
+        roundHtml(t, r, 1, live, next) + '</div></div>';
     }).join('');
     let prev = last.size;
     Darts.tourneyAhead(t).forEach(size => {
@@ -870,14 +879,134 @@
         '<p class="hint">Kampflos nur, wenn jemand nicht antreten kann. Zweimal tippen.</p>';
     }
 
+    renderGuess(t);
+
     $('#tr-back').hidden = !tViewing;
     $('#tr-new').hidden = !t.done || !!tViewing;
     $('#tr-abort').hidden = t.done;
   }
 
+  // ---- Schätzfrage um das Freilos ----
+  // Nur im Speicher: Wird die App mittendrin neu geladen, beginnt die Frage neu. Geschätzt wird reihum und verdeckt.
+  // guess: { tid, place, size, step: 'intro' | 'ask' | 'result', question, order, values: [{ id, value }], draft, error, result }
+  let guess = null;
+
+  const fmtNum = n => (Number.isInteger(n) && n < 10000 ? String(n) : n.toLocaleString('de-CH', { maximumFractionDigits: 6 }));
+  const withUnit = (n, q) => fmtNum(n) + (q.unit ? ' ' + q.unit : '');
+  const usedQuestions = () => tourneys().reduce((a, t) => a.concat(
+    [t.rounds].concat((t.side || []).map(s => s.rounds)).reduce((b, rs) => b.concat(rs.map(r => r.quiz)), [])), []).filter(Boolean);
+
+  function openGuess(t, place) {
+    const r = Darts.tourneyPending(t, place);
+    if (!r) { guess = null; return; }
+    guess = { tid: t.id, place, size: r.size, step: 'intro', values: [], draft: '', error: '', seen: [] };
+  }
+
+  // Gehört die offene Frage noch zu dieser Runde? Sonst die des Hauptstrangs zeigen, falls dort eine wartet.
+  function syncGuess(t) {
+    const r = guess && guess.tid === t.id && Darts.tourneyPending(t, guess.place);
+    if (r && r.size === guess.size) return;
+    openGuess(t, 1);
+  }
+
+  function askQuestion(r) {
+    guess.question = Quiz.pick(usedQuestions().concat(guess.seen), Math.random);
+    guess.seen.push(guess.question.id);
+    guess.order = r.cands.slice().sort(() => Math.random() - .5);
+    guess.values = [];
+    guess.draft = guess.error = '';
+    guess.step = 'ask';
+  }
+
+  function renderGuess(t) {
+    syncGuess(t);
+    const box = $('#tr-guess');
+    box.hidden = !guess;
+    if (!guess) { box.innerHTML = ''; return; }
+    const r = Darts.tourneyPending(t, guess.place);
+    const names = ids => ids.map(id => esc(playerName(id))).join(', ');
+    const q = guess.question;
+    let html = `<h3>🎯 Wer bekommt das Freilos?${guess.place > 1 ? ` <small>${placeRange(guess.place, r.size)}</small>` : ''}</h3>`;
+    if (guess.step === 'intro') {
+      html += `<p>Eine Schätzfrage entscheidet: Wer am nächsten liegt, kommt ohne Spiel weiter. Es schätzen: <b>${names(r.cands)}</b>.</p>` +
+        (r.cands.length < r.pool.length ? '<p class="hint">Die anderen hatten schon ein Freilos.</p>' : '') +
+        '<div class="row buttons"><button data-g="ask" class="primary">Frage zeigen</button><button data-g="lot">Lieber auslosen</button></div>';
+    } else if (guess.step === 'ask') {
+      const who = guess.order[guess.values.length];
+      html += `<p class="gq">${esc(q.q)}</p><p><b>${esc(playerName(who))}</b> schätzt, die anderen schauen weg.</p>` +
+        `<form id="g-form" class="row"><label class="grow">Schätzung${q.unit ? ' in ' + esc(q.unit) : ''}` +
+        `<input id="g-input" inputmode="decimal" autocomplete="off" maxlength="20" value="${esc(guess.draft)}"></label>` +
+        '<button class="primary">OK</button></form>' +
+        `<p class="hint warn" role="alert">${esc(guess.error)}</p>` +
+        (guess.values.length ? `<p class="hint">Schon geschätzt: ${names(guess.values.map(v => v.id))}</p>` : '') +
+        '<div class="row buttons"><button data-g="skip">Schätzt nicht mit</button>' +
+        (guess.values.length ? '' : '<button data-g="other">Andere Frage</button>') + '</div>';
+    } else {
+      const res = guess.result;
+      html += `<p class="gq">${esc(q.q)}</p><p class="ga">${esc(withUnit(q.a, q))}</p><p class="hint">${esc(q.fact)}</p>` +
+        '<ol class="glist">' + res.list.map(g => `<li class="${g.id === res.winner ? 'win' : ''}"><span>${esc(playerName(g.id))}</span>` +
+          `<span>${esc(withUnit(g.value, q))}</span><span class="hint">${g.diff ? 'daneben um ' + esc(fmtNum(Math.round(g.diff * 1e6) / 1e6)) : 'genau!'}</span></li>`).join('') + '</ol>' +
+        `<p><b>${esc(playerName(res.winner))}</b> hat das Freilos.${res.tie ? ' Gleichstand, das Los hat entschieden.' : ''}</p>` +
+        '<div class="row buttons"><button data-g="done" class="primary">Spiele auslosen</button></div>';
+    }
+    box.innerHTML = html;
+  }
+
+  function addGuess(t, value) {
+    guess.values.push({ id: guess.order[guess.values.length], value });
+    guess.draft = guess.error = '';
+    if (guess.values.length === guess.order.length) {
+      guess.result = Quiz.rank(guess.values, guess.question.a, Math.random);
+      guess.step = 'result';
+    }
+    renderBracket(t);
+    const inp = $('#g-input');
+    if (inp) inp.focus();
+  }
+
+  $('#tr-guess').addEventListener('input', e => { if (guess && e.target.id === 'g-input') guess.draft = e.target.value; });
+  $('#tr-guess').addEventListener('submit', e => {
+    e.preventDefault();
+    const t = currentTourney();
+    if (!t || !guess || guess.step !== 'ask') return;
+    const n = Quiz.parseGuess($('#g-input').value);
+    if (n !== null) { addGuess(t, n); return; }
+    guess.error = 'Bitte eine Zahl eingeben.';
+    renderBracket(t);
+    $('#g-input').focus();
+  });
+  $('#tr-guess').addEventListener('click', e => {
+    const b = e.target.closest('[data-g]');
+    const t = currentTourney();
+    const r = b && t && guess && Darts.tourneyPending(t, guess.place);
+    if (!r) return;
+    const what = b.dataset.g;
+    if (what === 'skip') { addGuess(t, null); return; }
+    if (what === 'ask' || what === 'other') {
+      askQuestion(r);
+      renderBracket(t);
+      $('#g-input').focus();
+      return;
+    }
+    const lot = what === 'lot';
+    Darts.tourneyBye(t, guess.place, lot ? r.cands[Math.floor(Math.random() * r.cands.length)] : guess.result.winner,
+      Math.random, lot ? undefined : guess.question.id);
+    guess = null;
+    saveDb();
+    renderBracket(t);
+  });
+
   $('#tourney-run').addEventListener('click', e => {
     const t = currentTourney();
     if (!t) return;
+    const gb = e.target.closest('[data-guess]');
+    if (gb) {
+      const place = Number(gb.dataset.guess);
+      if (!guess || guess.place !== place) openGuess(t, place);
+      renderBracket(t);
+      $('#tr-guess').scrollIntoView({ block: 'nearest' });
+      return;
+    }
     const mb = e.target.closest('[data-match]');
     if (mb) {
       tSelected = tSelected === mb.dataset.match ? null : mb.dataset.match;

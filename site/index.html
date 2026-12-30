@@ -128,7 +128,7 @@
       <h2>Neues Turnier</h2>
       <p class="hint">K.-o.: Wer verliert, scheidet aus dem Hauptstrang aus und kann freiwillig in Platzierungsspielen
         um die hinteren Plätze weiterspielen. Jede Runde wird neu ausgelost. Bei ungerader Zahl hat jemand ein Freilos –
-        niemand zweimal, solange es geht. Am Schluss: kleiner Final um Platz 3 und Final.</p>
+        wer bei einer Schätzfrage am nächsten liegt (oder per Los), niemand zweimal, solange es geht. Am Schluss: kleiner Final um Platz 3 und Final.</p>
       <p id="ts-hint" class="hint"></p>
       <div id="ts-players" class="chips"></div>
       <div class="row">
@@ -151,6 +151,12 @@
             <option value="single" selected>Single-Out (Einsteigende)</option>
           </select>
         </label>
+        <label>Freilos
+          <select id="ts-bye">
+            <option value="quiz" selected>Schätzfrage</option>
+            <option value="lot">Los</option>
+          </select>
+        </label>
         <label class="check"><input id="ts-ranked" type="checkbox"> Spiele zählen für die Ranglisten</label>
       </div>
       <button id="ts-start" class="primary big" disabled>Turnier starten</button>
@@ -162,6 +168,7 @@
       <div id="tr-podium" class="podium" hidden></div>
       <p id="tr-places" class="tr-places" hidden></p>
       <div id="tr-action" class="tr-action" hidden></div>
+      <div id="tr-guess" class="tr-guess" hidden></div>
       <div id="tr-bracket" class="bracket"></div>
       <div id="tr-side" class="tr-side" hidden></div>
       <div class="row buttons">
@@ -475,8 +482,10 @@
       <h2>Turnier</h2>
       <ul>
         <li><b>K.-o.:</b> Wer ein Spiel verliert, scheidet aus. Jede Runde wird neu ausgelost.</li>
-        <li><b>Freilos:</b> Bei ungerader Zahl kommt jemand ohne Spiel weiter – per Los, und niemand zweimal,
-          solange es anders geht.</li>
+        <li><b>Freilos:</b> Bei ungerader Zahl kommt jemand ohne Spiel weiter. Wer, entscheidet eine Schätzfrage:
+          Alle tippen verdeckt eine Zahl, wer am nächsten liegt, hat das Freilos (bei Gleichstand das Los). Mitschätzen darf,
+          wer bisher am wenigsten Freilose hatte – so bekommt es niemand zweimal, solange es anders geht. Beim Start
+          lässt sich stattdessen «Los» wählen.</li>
         <li><b>Wer beginnt,</b> wird bei jedem Spiel ausgelost.</li>
         <li><b>Am Schluss:</b> Die beiden aus dem Halbfinal, die verloren haben, spielen den kleinen Final um
           Platz 3, die beiden anderen den Final.</li>
@@ -505,6 +514,7 @@
 
   <script src="qrcode.js"></script>
   <script src="scoring.js"></script>
+  <script src="quiz.js"></script>
   <script src="sound.js"></script>
   <script src="egg.js"></script>
   <script src="app.js"></script>

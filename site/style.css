@@ -300,6 +300,16 @@ body.playing .brand { display: none; }
 .match.empty .side { color: var(--muted); }
 .match.empty .side + .side { border-top-color: var(--line); }
 .tr-action { margin: 0 0 14px; padding: 4px 14px; border: 1px solid var(--accent); border-radius: 10px; }
+.tr-guess { margin: 0 0 14px; padding: 12px 14px; border: 2px solid var(--warn); border-radius: 10px; }
+.tr-guess h3 { margin: 0 0 6px; }
+.tr-guess .gq { font-size: 21px; font-weight: 700; margin: 6px 0; }
+.tr-guess .ga { font-size: 34px; font-weight: 800; color: var(--warn); margin: 4px 0; }
+.tr-guess form { align-items: flex-end; }
+.tr-guess input { font-size: 22px; }
+.glist { list-style: none; margin: 10px 0; padding: 0; }
+.glist li { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 10px; border-radius: 8px; }
+.glist li span:first-child { flex: 1; min-width: 90px; }
+.glist li.win { background: rgba(47, 179, 107, .25); font-weight: 700; }
 .podium { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 16px; }
 .podium div { flex: 1; min-width: 130px; display: flex; flex-direction: column; align-items: center; padding: 10px; border-radius: 10px; background: #2a3240; }
 .podium span { color: var(--muted); font-size: 14px; }
